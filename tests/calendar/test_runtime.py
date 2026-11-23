@@ -109,6 +109,7 @@ ShellRoot {
                     panel.changeMonth(1);
                     root.phase = 3;
                 } else if (root.phase === 3 && !root.reader.loading) {
+                    if (Qt.formatDate(panel.selectedDate, "yyyy-MM-dd") !== "2026-12-11" || panel.dayEvents.length !== 1) throw new Error("agenda lost selected day after navigation");
                     if (root.reader.events.length !== 1 || root.reader.events[0].title !== Qt.formatDate(root.reader.firstDate, "yyyy-MM-dd")) throw new Error("stale navigation result");
                     panel.active = false;
                     if (root.reader.events.length) throw new Error("close retained events");

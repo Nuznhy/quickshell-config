@@ -67,6 +67,13 @@ log=open(BASE+'/runtime.log','w')
 p=subprocess.Popen(['quickshell','-p',BASE,'--no-color'],env=env,stdout=log,stderr=log)
 try:
     wait_ready()
+    for edge in ('top', 'right', 'bottom', 'left', ''):
+        expected = dict(top=12, right=16, bottom=24, left=16)
+        if edge:
+            expected[edge] += 71
+        if edge == 'top':
+            expected['right'] += 8
+        check(json.loads(ipc('test', 'insets', edge)) == expected, 'toast insets for ' + (edge or 'hidden bar'))
     for during_close in [False, True]:
         ipc('test', 'openPopup')
         time.sleep(.25)

@@ -16,6 +16,7 @@ subprocess.run(['python3', '-m', 'unittest', 'discover', '-s', str(ROOT / 'tests
 # (with the key reduced to a flag) and answers with deterministic local data.
 STUB = r'''#!/usr/bin/env python3
 import json
+import time
 from pathlib import Path
 import sys
 base = Path(__file__).resolve().parents[2]
@@ -32,7 +33,12 @@ if action == 'download':
     path.write_text((base / 'thumb.svg').read_text())
     print(json.dumps({'id': request['id'], 'file': path.as_uri()}))
 elif action == 'collections':
-    print(json.dumps({'collections': [{'id': 7, 'label': 'Favs', 'count': 1}]}))
+    if key == 'delayed-key':
+        (base / 'waiting').touch()
+        while (base / 'hold').exists():
+            time.sleep(.02)
+    collection_id = 8 if key == 'new-key' else 7
+    print(json.dumps({'collections': [{'id': collection_id, 'label': 'Favs', 'count': 1}]}))
 elif request.get('q') == 'fail':
     print(json.dumps({'error': 'Wallhaven rate limit reached. Try again in a minute.'}))
     sys.exit(1)
@@ -65,6 +71,10 @@ import qs.config
 import qs.services.wallpaper
 import qs.modules.wallpaper
 ShellRoot {
+    Component.onCompleted: {
+        if (Quickshell.env("TEST_COLD_SEARCH") === "1")
+            Wallhaven.search(1, "1920x1080");
+    }
     FloatingWindow {
         visible: true
         implicitWidth: 860; implicitHeight: 900
@@ -91,7 +101,7 @@ ShellRoot {
         function status(): string {
             return JSON.stringify({ready: Theme.ready && Wallhaven.ready, loading: Wallhaven.loading,
                 downloading: Wallhaven.downloading, items: Wallhaven.items.map(item => item.id),
-                page: Wallhaven.page, error: Wallhaven.errorMessage, collections: Wallhaven.collections.length,
+                firstCollection: Wallhaven.collections[0]?.id || 0, page: Wallhaven.page, error: Wallhaven.errorMessage, collections: Wallhaven.collections.length,
                 categories: Wallhaven.categories, purity: Wallhaven.purity, collection: Wallhaven.collection,
                 matchResolution: Wallhaven.matchResolution, wallpaper: Theme.wallpaperFor("TEST"),
                 light: Theme.wallpaperFor("TEST", "light"), browser: !!find(page, "wallhaven-gallery")});
@@ -202,12 +212,33 @@ ShellRoot {
             state, = (base / 'state').rglob('wallhaven.json')
             saved = json.loads(state.read_text())
             assert saved['apiKey'] == 'secret-key' and saved['username'] == 'me' and saved['query'] == 'mountains'
+            env['TEST_COLD_SEARCH'] = '1'
+            request_count = len(requests())
             process = start()
             restored = wait_for(lambda s: s['collections'] == 1)
             assert (restored['categories'], restored['purity'], restored['collection'], restored['matchResolution']) == ('101', '101', 7, True)
 
+            settled(lambda s: s['items'] == ['cola1', 'colb2'])
+            search, = [r for r in requests()[request_count:] if r['action'] != 'collections']
+            assert (search['q'], search['categories'], search['purity'], search['collection'],
+                    search['atleast'], search['hasKey']) == ('mountains', '101', '101', 7, '1920x1080', True)
+
+            hold = base / 'hold'
+            waiting = base / 'waiting'
+            for next_key in ('new-key', ''):
+                hold.touch()
+                ipc('account', 'delayed-key', 'old-user')
+                wait_for(lambda s: waiting.exists())
+                ipc('account', next_key, 'new-user')
+                hold.unlink()
+                waiting.unlink()
+                if next_key:
+                    settled(lambda s: s['firstCollection'] == 8)
+                else:
+                    # Let the released helper return its old collection after sign-out.
+                    time.sleep(.3)
+
             # Removing the key drops NSFW and collections.
-            ipc('account', '', 'me')
             cleared = settled(lambda s: s['purity'] == '100')
             assert cleared['collection'] == 0 and cleared['collections'] == 0
             print('PASS: lazy loading, filters, paging, errors, download/apply per mode, account, collections, and persistence')

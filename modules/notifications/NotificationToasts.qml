@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 
 import qs.config
+import qs.modules.notifications as ToastScripts
 import qs.services.notifications
 
 PanelWindow {
@@ -16,10 +17,13 @@ PanelWindow {
         top: true
         right: true
     }
-    margins.top: Settings.barHeight + Theme.barTopMargin + 12
-    margins.right: Theme.barSideMargin + 16
-    implicitWidth: 390
-    implicitHeight: Math.min(stack.implicitHeight, (screen?.height || 800) - margins.top - 24)
+    readonly property string barEdge: Theme.barEnabled(screen?.name || "") ? Theme.barPosition : ""
+    readonly property int barDepth: Theme.barTopMargin + (Theme.verticalBar ? Theme.sideBarWidth : Settings.barHeight)
+    readonly property var insets: ToastScripts.ToastPlacement.insets(barEdge, barDepth, Theme.barSideMargin)
+    margins.top: insets.top
+    margins.right: insets.right
+    implicitWidth: Math.min(390, Math.max(1, (screen?.width || 800) - insets.right - insets.left))
+    implicitHeight: Math.min(stack.implicitHeight, Math.max(1, (screen?.height || 800) - insets.top - insets.bottom))
     visible: Notifications.popups.length > 0
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore

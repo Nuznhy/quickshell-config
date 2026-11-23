@@ -414,6 +414,62 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(self.status(result, 'ghostty')['state'], 'error')
         self.assertTrue((self.config / 'ghostty/themes/quickshell-config').exists())
 
+    def test_failed_palette_write_can_retry_or_disable_after_restart(self):
+        self.put('ghostty/config', 'theme=original\n')
+        generated = self.config / 'ghostty/themes/quickshell-config'
+        alternate = list(palettes())[1]
+        atomic = module.atomic
+
+        def fail_palette(path, text):
+            if path == generated:
+                raise OSError('write failed')
+            atomic(path, text)
+
+        for retry in (True, False):
+            with self.subTest(retry=retry):
+                self.apply('ghostty')
+                with patch.object(module, 'atomic', fail_palette):
+                    response = self.apply('ghostty', palette=alternate)
+                    self.assertEqual(self.status(response, 'ghostty')['state'], 'error')
+                self.engine = module.Themes(self.state, self.home, self.config, self.data,
+                                            self.run_command, lambda cmd: '/bin/' + cmd)
+                if retry:
+                    response = self.apply('ghostty', action='retry', palette=alternate)
+                    self.assertEqual(self.status(response, 'ghostty')['state'], 'applied')
+                    self.assertEqual(generated.read_text(), formats.terminal(alternate, 'ghostty'))
+                self.assertEqual(self.status(self.apply('ghostty', False), 'ghostty')['state'], 'off')
+                self.assertFalse(generated.exists())
+
+    def test_gtk_overrides_restore_in_place(self):
+        shell = self.home / '.profile'
+        original = ('if true; then\n    export GTK_THEME=light\nelse\n    GTK_THEME=dark\nfi\n'
+                    'export EDITOR=vi\n')
+        shell.write_text(original)
+        lua = self.put('hypr/config/env.lua', 'if desktop then\n    hl.env("GTK_THEME", "dark")\nend\n')
+        original_lua = lua.read_text()
+        self.assertEqual(self.status(self.apply('gtk'), 'gtk')['state'], 'restart')
+        subprocess.run(['sh', '-n', str(shell)], check=True)
+        self.assertNotIn('GTK_THEME', lua.read_text())
+        shell.write_text(shell.read_text().replace('EDITOR=vi', 'EDITOR=nvim'))
+        self.apply('gtk', action='sync')
+        self.assertEqual(self.status(self.apply('gtk', False), 'gtk')['state'], 'off')
+        self.assertEqual(shell.read_text(), original.replace('EDITOR=vi', 'EDITOR=nvim'))
+        self.assertEqual(lua.read_text(), original_lua)
+
+    def test_legacy_gtk_override_uses_backup_positions(self):
+        path = self.home / '.profile'
+        original = 'if true; then\n    export GTK_THEME=light\n    echo ok\nfi\n'
+        path.write_text(original)
+        self.engine.current = 'gtk'
+        self.engine.lines(path, 'GTK_THEME', r'^\s*(?:export\s+)?GTK_THEME\s*=', [])
+        stripped = path.read_text()
+        path.write_text(stripped + 'export EDITOR=vi\n')
+        self.assertEqual(self.status(self.apply('gtk', False), 'gtk')['state'], 'error')
+        self.assertEqual(path.read_text(), stripped + 'export EDITOR=vi\n')
+        path.write_text(stripped)
+        self.assertEqual(self.status(self.apply('gtk', False), 'gtk')['state'], 'off')
+        self.assertEqual(path.read_text(), original)
+
     def test_gtk_import_and_desktop_preferences_restore(self):
         path = self.put('gtk-3.0/gtk.css', '@import url("noctalia.css");\n/* mine */\n')
         shell = self.home / '.zshrc'

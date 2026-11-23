@@ -7,7 +7,7 @@ import qs.config
 
 Singleton {
     id: root
-    property string layoutName: "en"
+    property string layoutName: "--"
     property string kbName: ""
     property int eventRevision: 0
 
@@ -37,7 +37,10 @@ Singleton {
     function applyDevices(devices) {
         const keyboards = devices.keyboards || [];
         const preferred = Settings.keyboardName || kbName;
-        const keyboard = keyboards.find(kb => kb.name === preferred) || keyboards.find(kb => kb.main) || keyboards[0];
+        let keyboard = keyboards.find(kb => kb.name === preferred);
+        if (!keyboard && !Settings.keyboardName) {
+            keyboard = keyboards.find(kb => kb.main) || keyboards[0];
+        }
         if (!keyboard) {
             kbName = "";
             layoutName = "--";

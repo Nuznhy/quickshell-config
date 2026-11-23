@@ -77,13 +77,14 @@ ShellRoot {
     testWorkspace=Workspaces.occupiedWorkspaceIds.find(id=>id!==Workspaces.activeWorkspaceId) || Workspaces.occupiedWorkspaceIds[0];
     preview.request(testWorkspace,anchor,""); phase=1;
    } else if (phase===1 && captureCount(preview.previewItem)>0) {
+    if (Workspaces.openPreviews !== 1) {fail("preview polling inactive");return;}
     console.log("PREVIEW_CAPTURED: " + captureCount(preview.previewItem));
     const address=Workspaces.getWsWindows(testWorkspace)[0].address;
     preview.request(testWorkspace,anchor,address);
     if (preview.previewItem.selectedWindow?.address!==address) {fail("highlight target");return;}
     preview.close(); phase=2;
    } else if (phase===2) {
-    if (preview.previewItem!==null) {fail("captures not released");return;}
+    if (preview.previewItem!==null || Workspaces.openPreviews !== 0) {fail("preview resources not released");return;}
     Theme.barPosition="left";
     preview.request(testWorkspace,anchor,""); phase=3;
    } else if (phase===3 && captureCount(preview.previewItem)>0) {

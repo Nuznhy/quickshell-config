@@ -8,6 +8,8 @@ import qs.config
 UI.ColumnLayout {
     id: root
     property var player: null
+    property var players: []
+    signal playerSelected(var choice)
     property bool active: false
     property int clockTick: 0
     onActiveChanged: {
@@ -54,9 +56,19 @@ UI.ColumnLayout {
         }
     }
     Label {
+        visible: root.players.length < 2
         text: root.player?.identity || "Media"
         color: Design.textSecondary
         role: "caption"
+    }
+    UI.ComboBox {
+        objectName: "media-player-picker"
+        Layout.fillWidth: true
+        visible: root.players.length > 1
+        Accessible.name: "Media player"
+        model: root.players.map(item => item.identity || item.dbusName)
+        currentIndex: root.players.findIndex(item => item.dbusName === root.player?.dbusName)
+        onActivated: index => root.playerSelected(root.players[index])
     }
     UI.Card {
         Layout.alignment: Qt.AlignHCenter

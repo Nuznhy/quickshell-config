@@ -49,6 +49,8 @@ DropdownWidget {
     }
     popupContent: MediaDetails {
         player: root.player
+        players: Media.players
+        onPlayerSelected: choice => Media.selectedPlayer = choice
         active: root.dropdownOpen
     }
 

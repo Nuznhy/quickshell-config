@@ -5,6 +5,7 @@ All subprocesses use fixed argument lists. No downloaded templates or shell hook
 Recovery records are written before configuration changes; the lock also serializes
 Spicetify and competing shell instances. Importing this module has no side effects.
 """
+from contextlib import contextmanager
 from pathlib import Path
 import argparse
 import configparser
@@ -62,9 +63,15 @@ def selected_lines(text, pattern, section=None):
     return selected
 
 
-def edit_lines(text, pattern, replacement, section=None, prepend=False):
+def edit_lines(text, pattern, replacement, section=None, prepend=False, in_place=False):
     lines = text.splitlines(keepends=True)
     selected = selected_lines(text, pattern, section)
+    if in_place:
+        if len(selected) != len(replacement):
+            raise RuntimeError('Managed GTK override lines changed.')
+        for (index, _), line in zip(selected, replacement):
+            lines[index] = line
+        return ''.join(lines)
     if selected:
         indices = {i for i, _ in selected}
         result = []
@@ -86,6 +93,10 @@ def edit_lines(text, pattern, replacement, section=None, prepend=False):
     if prepend:
         return addition + text
     return text + ('\n' if text and not text.endswith('\n') else '') + addition
+
+
+def journal_values(record):
+    return [record[key] for key in ('before', 'after', 'pending') if key in record]
 
 
 class Themes:
@@ -143,19 +154,25 @@ class Themes:
         records.append(record)
         return record
 
-    def generated(self, path, content):
-        record = self.record('file:' + str(path), path, kind='file', before=read(path) if path.exists() else None,
-                             after=read(path) if path.exists() else None)
-        current = read(path) if path.exists() else None
-        if current not in (record['before'], record['after']):
-            raise RuntimeError(f'Manual edits preserved: {path}')
-        record['after'] = content
+    @contextmanager
+    def writing(self, record, current, desired):
+        # Either side of the write may be on disk if the worker stops here.
+        record.update(after=current, pending=desired)
         self.save()
-        if current != content:
-            atomic(path, content)
+        yield
+        record['after'] = record.pop('pending')
+
+    def generated(self, path, content):
+        current = read(path) if path.exists() else None
+        record = self.record('file:' + str(path), path, kind='file', before=current, after=current)
+        if current not in journal_values(record):
+            raise RuntimeError(f'Manual edits preserved: {path}')
+        with self.writing(record, current, content):
+            if current != content:
+                atomic(path, content)
 
     def matches_lines(self, record, current):
-        if current in (record['before'], record['after']):
+        if current in journal_values(record):
             return True
         # btop rewrites its config with spaces around '='. Compare the quoted
         # theme value, including for journals created before this fix. Keep
@@ -171,9 +188,9 @@ class Themes:
             return match[1] if match else None
 
         value = theme_value(current)
-        return value is not None and value in (theme_value(record['before']), theme_value(record['after']))
+        return value is not None and any(value == theme_value(lines) for lines in journal_values(record))
 
-    def lines(self, path, identity, pattern, replacement, section=None, prepend=False, reconcile_imports=False):
+    def lines(self, path, identity, pattern, replacement, section=None, prepend=False, reconcile_imports=False, in_place=False):
         text = read(path)
         current = [line for _, line in selected_lines(text, pattern, section)]
         record = self.record('lines:' + str(path) + ':' + identity, path, kind='lines', pattern=pattern,
@@ -182,14 +199,15 @@ class Themes:
         # Reconcile only imports already recorded in this target's journal; keep
         # the original restore snapshot and reject any unfamiliar edited line.
         known_imports = (reconcile_imports and identity == 'theme-import'
-                         and all(line in record['before'] + record['after'] for line in current))
+                         and all(any(line in saved for saved in journal_values(record)) for line in current))
         if not self.matches_lines(record, current) and not known_imports:
             raise RuntimeError(f'Theme setting changed manually: {path} ({identity})')
-        record['after'] = replacement
-        self.save()
-        updated = edit_lines(text, pattern, replacement, section, prepend)
-        if updated != text:
-            atomic(path, updated)
+        updated = edit_lines(text, pattern, replacement, section, prepend, in_place)
+        if in_place:
+            record['in_place'] = True
+        with self.writing(record, current, replacement):
+            if updated != text:
+                atomic(path, updated)
 
     def field(self, path, key, value, section=None):
         self.lines(path, str(section) + ':' + key, r'^\s*' + re.escape(key) + r'\s*=',
@@ -199,12 +217,11 @@ class Themes:
         schema = 'org.gnome.desktop.interface'
         current = self.run(['gsettings', 'get', schema, key])
         record = self.record('gsettings:' + key, kind='gsettings', key=key, before=current, after=current)
-        if current not in (record['before'], record['after']):
+        if current not in journal_values(record):
             raise RuntimeError(f'Desktop preference changed manually: {key}')
-        record['after'] = value
-        self.save()
-        if current != value:
-            self.run(['gsettings', 'set', schema, key, value])
+        with self.writing(record, current, value):
+            if current != value:
+                self.run(['gsettings', 'set', schema, key, value])
 
     def json_theme(self, path):
         value = json.loads(read(path) or '{}')
@@ -225,13 +242,13 @@ class Themes:
         before = {'present': key in document, 'value': document.get(key)}
         record = self.record('json-field:' + str(path) + ':' + key, path, kind='json_field',
                              key=key, before=before, after=before, existed=path.exists())
-        if before not in (record['before'], record['after']):
+        if before not in journal_values(record):
             raise RuntimeError(f'Theme setting changed manually: {path}')
-        record['after'] = {'present': True, 'value': value}
-        self.save()
-        if before != record['after']:
-            document[key] = value
-            atomic(path, json.dumps(document, indent=2) + '\n')
+        desired = {'present': True, 'value': value}
+        with self.writing(record, before, desired):
+            if before != desired:
+                document[key] = value
+                atomic(path, json.dumps(document, indent=2) + '\n')
 
     def discord_roots(self):
         roots = [self.config / 'Vencord', self.config / 'vesktop' / 'settings']
@@ -475,6 +492,24 @@ class Themes:
         executable = 'spicetify' if target == 'spotify' else target
         return bool(self.which(executable)), f'{executable} is not installed.'
 
+    def suspend_gtk_override(self, path, assignment, marker):
+        identity = 'lines:' + str(path) + ':GTK_THEME'
+        record = next((entry for entry in self.journal() if entry['id'] == identity), None)
+        if record and not record.get('in_place'):
+            # Already enabled by an older version. Its original positions are in the backup.
+            self.lines(path, 'GTK_THEME', assignment, [])
+            return
+        pattern = assignment + '|' + r'^\s*' + re.escape(marker) + r' \d+\s*$'
+        selected = selected_lines(read(path), pattern)
+        if not record and not selected:
+            return
+        original = record['before'] if record else [line for _, line in selected]
+        if any(not re.match(assignment, line) for line in original):
+            raise RuntimeError(f'Untracked GTK override marker: {path}')
+        markers = [re.match(r'[ \t]*', line)[0] + marker + f' {index}' + ('\n' if line.endswith('\n') else '')
+                   for index, line in enumerate(original, 1)]
+        self.lines(path, 'GTK_THEME', pattern, markers, in_place=True)
+
     def session_setup(self, target):
         if target == 'gtk':
             # This user's forcing export originates in zsh; also recognize the
@@ -483,12 +518,10 @@ class Themes:
             for path in [self.home / '.zshrc', self.home / '.zprofile', self.home / '.profile',
                          self.config / 'uwsm/env']:
                 pattern = r'^\s*(?:export\s+)?GTK_THEME\s*='
-                if selected_lines(read(path), pattern) or any(r.get('path') == str(path) for r in self.journal()):
-                    self.lines(path, 'GTK_THEME', pattern, [])
+                self.suspend_gtk_override(path, pattern, ': # quickshell-gtk-override')
             path = self.config / 'hypr/config/env.lua'
-            pattern = r'^\s*hl\.env\([\"\x27]GTK_THEME[\"\x27]\s*,'
-            if selected_lines(read(path), pattern):
-                self.lines(path, 'GTK_THEME', pattern, [])
+            pattern = r'^\s*hl\.env\(["\x27]GTK_THEME["\x27]\s*,'
+            self.suspend_gtk_override(path, pattern, '-- quickshell-gtk-override')
         else:
             backend = self.qt_backend()
             path = self.config / 'hypr/config/env.lua'
@@ -773,7 +806,7 @@ class Themes:
                 kind = record['kind']
                 if kind == 'gsettings':
                     current = self.run(['gsettings', 'get', 'org.gnome.desktop.interface', record['key']])
-                    if current not in (record['before'], record['after']):
+                    if current not in journal_values(record):
                         raise RuntimeError('Desktop preference changed manually: ' + record['key'])
                     self.run(['gsettings', 'set', 'org.gnome.desktop.interface', record['key'], record['before']])
                 else:
@@ -785,7 +818,7 @@ class Themes:
                         if errors:
                             continue
                         current = read(path) if path.exists() else None
-                        if current not in (record['before'], record['after']):
+                        if current not in journal_values(record):
                             raise RuntimeError(f'Manual edits preserved: {path}')
                         if record['before'] is None:
                             if path.exists():
@@ -797,7 +830,19 @@ class Themes:
                         current = [line for _, line in selected_lines(text, record['pattern'], record['section'])]
                         if not self.matches_lines(record, current):
                             raise RuntimeError(f'Theme setting changed manually: {path}')
-                        updated = edit_lines(text, record['pattern'], record['before'], record['section'], record['prepend'])
+                        if record.get('in_place'):
+                            updated = edit_lines(text, record['pattern'], record['before'], in_place=True)
+                        elif target == 'gtk' and record['id'].endswith(':GTK_THEME') and record['before']:
+                            # A legacy journal removed assignments entirely. Only reinsert at verified positions.
+                            updated = text
+                            if not current:
+                                backup = Path(record['backup'])
+                                original = backup.read_text()
+                                if edit_lines(original, record['pattern'], []) != text:
+                                    raise RuntimeError(f'GTK override position changed: {path}. Original saved in {backup}')
+                                updated = original
+                        else:
+                            updated = edit_lines(text, record['pattern'], record['before'], record['section'], record['prepend'])
                         if updated != text:
                             atomic(path, updated)
                     elif kind == 'json_field':
@@ -806,7 +851,7 @@ class Themes:
                             raise ValueError(f'Expected a JSON object: {path}')
                         key = record['key']
                         current = {'present': key in value, 'value': value.get(key)}
-                        if current not in (record['before'], record['after']):
+                        if current not in journal_values(record):
                             raise RuntimeError(f'Theme setting changed manually: {path}')
                         if record['before']['present']:
                             value[key] = record['before']['value']

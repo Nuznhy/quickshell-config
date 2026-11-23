@@ -322,6 +322,34 @@ Item {
             compare(media.duration, 0);
             compare(media.timeLabel(125), "2:05");
         }
+        function test_calendar_month_end() {
+            const calendar = make(calendarFactory);
+            for (const year of [2024, 2025]) {
+                calendar.today = new Date(year, 0, 31);
+                calendar.reset();
+                calendar.changeMonth(1);
+                compare(calendar.selectedDate.getMonth(), calendar.displayedMonth.getMonth());
+                compare(calendar.selectedDate.getDate(), year === 2024 ? 29 : 28);
+            }
+            calendar.changeMonth(-2);
+            compare(Qt.formatDate(calendar.selectedDate, "yyyy-MM-dd"), "2024-12-28");
+        }
+        function test_media_player_picker() {
+            const media = make(mediaFactory);
+            const picker = findChild(media, "media-player-picker");
+            const first = {identity: "Browser", dbusName: "browser"};
+            const second = {identity: "Music", dbusName: "music"};
+            media.players = [first];
+            media.player = first;
+            verify(!picker.visible);
+            media.players = [first, second];
+            verify(picker.visible);
+            media.playerSelected.connect(choice => media.player = choice);
+            picker.activated(1);
+            compare(media.player, second);
+            compare(picker.currentIndex, 1);
+            compare(picker.displayText, "Music");
+        }
         function test_audio_selector_dismisses_when_unavailable() {
             const selector = make(audioChoiceFactory);
             selector.expanded = true;

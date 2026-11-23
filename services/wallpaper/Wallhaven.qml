@@ -37,6 +37,7 @@ Singleton {
     readonly property bool loading: searchWorker.running || pendingSearch !== null
     readonly property bool downloading: downloadWorker.running || pendingDownload !== null
 
+    property int accountRevision: 0
     property int revision: 0
     property var pendingSearch: null
     property var searchJob: ({})
@@ -74,13 +75,21 @@ Singleton {
     function setAccount(key, name) {
         if (typeof key !== "string" || typeof name !== "string")
             return;
+        if (apiKey !== key.trim() || username !== name.trim()) {
+            accountRevision++;
+            revision++;
+            pendingSearch = null;
+            collections = [];
+            collection = 0;
+            collectionsError = "";
+            items = [];
+            searched = false;
+            errorMessage = "";
+        }
         apiKey = key.trim();
         username = name.trim();
-        if (!hasKey) {
+        if (!hasKey)
             purity = allowedBits(purity, "100", false);
-            collection = 0;
-            collections = [];
-        }
         saveTimer.restart();
         if (hasKey)
             loadCollections();
@@ -90,22 +99,7 @@ Singleton {
     function search(pageNumber, atleast) {
         revision++;
         const requested = Number.isInteger(pageNumber) && pageNumber > 0 ? pageNumber : 1;
-        pendingSearch = {
-            action: collection > 0 ? "collection" : "search",
-            apiKey: apiKey,
-            username: username,
-            collection: collection,
-            q: query,
-            categories: categories,
-            purity: purity,
-            sorting: sorting,
-            topRange: topRange,
-            atleast: matchResolution && typeof atleast === "string" ? atleast : "",
-            // Random results only page consistently with the server's seed.
-            seed: requested > 1 ? seed : "",
-            page: requested,
-            revision: revision
-        };
+        pendingSearch = {page: requested, atleast: typeof atleast === "string" ? atleast : ""};
         errorMessage = "";
         Qt.callLater(pumpSearch);
     }
@@ -132,7 +126,22 @@ Singleton {
     function pumpSearch() {
         if (!ready || !pendingSearch || searchWorker.running)
             return;
-        searchJob = pendingSearch;
+        searchJob = {
+            action: collection > 0 ? "collection" : "search",
+            apiKey: apiKey,
+            username: username,
+            collection: collection,
+            q: query,
+            categories: categories,
+            purity: purity,
+            sorting: sorting,
+            topRange: topRange,
+            atleast: matchResolution ? pendingSearch.atleast : "",
+            // Random results only page consistently with the server's seed.
+            seed: pendingSearch.page > 1 ? seed : "",
+            page: pendingSearch.page,
+            revision: revision
+        };
         pendingSearch = null;
         searchWorker.running = true;
     }
@@ -233,14 +242,14 @@ Singleton {
     }
     Process {
         id: collectionsWorker
+        property int requestRevision: -1
         command: ["python3", root.helper]
         stdinEnabled: true
         property var response: ({})
         onStarted: {
-            write(JSON.stringify({
-                action: "collections",
-                apiKey: root.apiKey
-            }));
+            requestRevision = root.accountRevision;
+            if (root.hasKey)
+                write(JSON.stringify({action: "collections", apiKey: root.apiKey}));
             stdinEnabled = false;
         }
         stdout: StdioCollector {
@@ -249,6 +258,12 @@ Singleton {
         stderr: StdioCollector {}
         onExited: code => {
             stdinEnabled = true;
+            if (!root.hasKey)
+                return;
+            if (requestRevision !== root.accountRevision) {
+                Qt.callLater(root.loadCollections);
+                return;
+            }
             if (code === 0 && Array.isArray(response.collections)) {
                 root.collections = response.collections;
                 root.collectionsError = "";

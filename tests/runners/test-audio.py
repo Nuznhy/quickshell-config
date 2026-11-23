@@ -18,9 +18,9 @@ with tempfile.TemporaryDirectory(prefix='qs-audio-') as directory:
     shutil.copyfile(ROOT / 'services/audio/Audio.qml', base / 'services/audio/Audio.qml')
     write_service_registry(base, 'singleton Audio 1.0 Audio.qml\n')
     (base / 'config/qmldir').write_text('singleton Settings 1.0 Settings.qml\n')
-    (base / 'config/Settings.qml').write_text('pragma Singleton\nimport QtQuick\nQtObject { property int audioInterval: 60000; property var volumeControlCommand: [] }\n')
+    (base / 'config/Settings.qml').write_text('pragma Singleton\nimport QtQuick\nQtObject { property var volumeControlCommand: [] }\n')
     helper = base / 'scripts/mock.py'
-    helper.write_text('''import json, sys
+    helper.write_text('''import json, sys, time
 from pathlib import Path
 base = Path(__file__).parent
 mode = sys.argv[1]
@@ -32,18 +32,53 @@ count = int((base / 'count').read_text()) + 1 if (base / 'count').exists() else 
 if count == 3:
     print('temporary read failure')
     sys.exit(1)
-def device(name): return {'name': name, 'description': name, 'mute': False, 'volume': {'mono': {'value_percent': '45%'}}}
+level = (base / 'volume').read_text() if (base / 'volume').exists() else '45%'
+if count == 4:
+    time.sleep(.5)
+def device(name): return {'name': name, 'description': name, 'mute': False, 'volume': {'mono': {'value_percent': level}}}
 print(json.dumps({'sinks': [device('speaker1'), device('speaker2')], 'sources': [device('mic1'), device('mic2')],
  'default': (base / 'output').read_text() if (base / 'output').exists() else 'speaker1',
  'defaultSource': (base / 'input').read_text() if (base / 'input').exists() else 'mic1', 'inputs': []}))
 ''')
     for name, mode in [('audio-status', 'status'), ('audio-select-output', 'output'), ('audio-select-input', 'input')]:
         (base / 'scripts/audio' / (name + '.sh')).write_text('exec python3 ' + shlex.quote(str(helper)) + ' ' + mode + ' "$@"\n')
+    bindir = base / 'bin'
+    bindir.mkdir()
+    pactl = bindir / 'pactl'
+    pactl.write_text("""#!/usr/bin/env python3
+from pathlib import Path
+import sys, time
+assert sys.argv[1:] == ['subscribe']
+base = Path(__file__).resolve().parents[1] / 'scripts'
+def count():
+    return int((base / 'count').read_text()) if (base / 'count').exists() else 0
+if not (base / 'disconnected').exists():
+    while count() < 3:
+        time.sleep(.03)
+    time.sleep(.35)
+    for _ in range(15):
+        print("Event 'change' on sink-input #3", flush=True)
+    while count() < 4:
+        time.sleep(.02)
+    time.sleep(.1)
+    (base / 'volume').write_text('55%')
+    print("Event 'change' on sink #1", flush=True)
+    while count() < 5:
+        time.sleep(.02)
+    for _ in range(10):
+        print("Event 'new' on client #2", flush=True)
+        time.sleep(.12)
+    (base / 'disconnected').touch()
+else:
+    (base / 'volume').write_text('65%')
+    time.sleep(20)
+""")
+    pactl.chmod(0o755)
     (base / 'shell.qml').write_text('''import QtQuick
 import Quickshell
 import qs.services.audio
 ShellRoot {
-    Timer { interval: 5000; running: true; onTriggered: fail("timeout step " + step + " output " + Audio.defaultOutput + " error " + Audio.errorMessage) }
+    Timer { interval: 12000; running: true; onTriggered: fail("timeout step " + step + " output " + Audio.defaultOutput + " error " + Audio.errorMessage) }
     property int step: 0
     property var outputs: null
     property var microphones: null
@@ -63,20 +98,25 @@ ShellRoot {
                 if (Audio.outputs !== outputs || Audio.microphones !== microphones || Audio.volumeLevel !== 45 || Audio.defaultMicrophone !== "mic1") {
                     fail("failed readback cleared confirmed state"); return;
                 }
-                Audio.refresh(); step++; return;
+                step++; return;
             }
             if (step === 3 && Audio.defaultMicrophone === "mic2") {
                 if (Audio.errorMessage || Audio.outputs !== outputs || Audio.microphones !== microphones) { fail("recovery rebuilt device lists"); return; }
+                if (Audio.volumeLevel === 55) step++;
+            }
+            if (step === 4 && Audio.volumeLevel === 65) {
                 console.log("AUDIO_OK"); Qt.quit();
             }
         }
     }
 }
 ''')
-    env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software', XDG_RUNTIME_DIR=str(base / 'runtime'))
+    env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software', XDG_RUNTIME_DIR=str(base / 'runtime'),
+               PATH=str(bindir) + os.pathsep + os.environ['PATH'])
     result = subprocess.run(['quickshell', '--path', str(base)], env=env, capture_output=True, text=True, timeout=15)
     output = result.stdout + result.stderr
     assert 'AUDIO_OK' in output and 'AUDIO_FAILED' not in output, output
+    assert (base / 'scripts/count').read_text() == '6', 'unexpected idle or duplicate snapshots'
     for error in ['ReferenceError', 'TypeError', 'Binding loop', 'Unable to assign']:
         assert error not in output, output
-    print('PASS: output/input switching, failed readback preserves confirmed state, recovery retains device lists')
+    print('PASS: audio switching, readback failure, coalesced events, mid-read updates, idle and reconnect')

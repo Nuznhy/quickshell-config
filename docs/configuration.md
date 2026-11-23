@@ -21,6 +21,11 @@ The same IPC target accepts `close` and `toggle`.
 
 Changes apply across screens and save automatically. Device names, command
 choices, and polling defaults live in [config/Settings.qml](../config/Settings.qml).
+The audio widget listens for PulseAudio changes and refreshes when it reconnects.
+With multiple media players open, use the selector in the media popup. The bar
+and playback controls follow your choice until that player closes.
+If you pin a keyboard with `keyboardName`, the layout widget shows `--` while
+that device is disconnected.
 UI kit authoring is covered in [UI kits](ui-kits.md).
 
 The quick settings panel includes Night Shift, theme mode, DND, and system
@@ -39,13 +44,15 @@ like a local image.
 An API key (wallhaven.cc → Settings → Account) and username, entered under the
 account button, unlock NSFW results and your collections. Filters, username, and
 the key are saved in `wallhaven.json` in the shell state folder; the key is sent
-only in a request header. Clear both fields and save to remove it.
+only in a request header. Switching accounts clears the previous collection
+selection. Clear both fields and save to remove the account.
 
 ## Calendar
 
 Install the [optional calendar packages](installation.md#arch-linux-packages).
 In Settings → Bar layout → Clock settings, save a private HTTPS iCalendar
 (`.ics`) URL and enable the feed. The clock popup shows events for the selected day.
+Changing months moves the selection to the same day, or the last day of a shorter month.
 
 The URL is stored in the session's Secret Service keyring, with no plaintext
 fallback. Treat it as a password: anyone with the URL can read the feed. The URL
@@ -60,6 +67,7 @@ to disable its daemon.
 
 History and DND survive restarts. Notification text is stored locally in
 `notifications.json`; transient notifications are not saved.
+Toasts appear at the top right of the focused screen, clear of its visible bar.
 
 ```sh
 quickshell ipc -p ~/.config/quickshell call notifications toggleDnd

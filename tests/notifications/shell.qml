@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.components.popup
 import qs.modules.notifications
+import qs.modules.notifications as ToastScripts
 import qs.services.notifications
 
 ShellRoot {
@@ -56,6 +57,9 @@ ShellRoot {
     }
     IpcHandler {
         target: "test"
+        function insets(edge: string): string {
+            return JSON.stringify(ToastScripts.ToastPlacement.insets(edge, 71, 8));
+        }
         function snapshot(): string {
             return JSON.stringify({
                 ready: Notifications.ready,

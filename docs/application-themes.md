@@ -55,6 +55,10 @@ Operation records and backups live in `app-themes/` under the shell's
 want to restore earlier settings.
 
 Manual changes to managed values are preserved and reported as conflicts.
+GTK marks disabled theme overrides in shell and Hyprland startup files so
+disabling the integration restores each assignment in its original position.
+If an older backup cannot establish that position, the status identifies the
+backup for manual recovery.
 A failed target can be retried without blocking other applications. Avoid
 running multiple theme generators against the same application's configuration.
 

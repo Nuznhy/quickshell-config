@@ -24,6 +24,7 @@ Item {
     MouseArea {
         id: keyboardMouse
         anchors.fill: parent
+        enabled: Keyboard.kbName !== ""
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: Keyboard.nextLayout()

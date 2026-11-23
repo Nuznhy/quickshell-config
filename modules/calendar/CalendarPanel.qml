@@ -100,7 +100,11 @@ FocusScope {
     }
 
     function changeMonth(offset) {
-        displayedMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() + offset, 1);
+        const year = displayedMonth.getFullYear();
+        const month = displayedMonth.getMonth() + offset;
+        const lastDay = new Date(year, month + 1, 0).getDate();
+        selectedDate = new Date(year, month, Math.min(selectedDate.getDate(), lastDay));
+        displayedMonth = new Date(year, month, 1);
     }
 
     function dateAt(index) {

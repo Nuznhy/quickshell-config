@@ -19,6 +19,7 @@ Singleton {
     property alias streams: streamModel
     property var pendingStreamCommands: []
     property int audioRevision: 0
+    property bool refreshPending: false
     readonly property bool commandsPending: deviceCommandProc.running || streamCommandProc.running || pendingDeviceCommands.length > 0 || pendingStreamCommands.length > 0 || switching || switchingMicrophone
     readonly property bool switching: switchProc.running
     readonly property bool switchingMicrophone: microphoneProc.running
@@ -114,8 +115,11 @@ Singleton {
 
     // Exit handlers defer this until Process.running has settled.
     function refresh() {
-        if (statusProc.running || commandsPending)
+        if (statusProc.running || commandsPending) {
+            refreshPending = true;
             return;
+        }
+        refreshPending = false;
         statusProc.revision = audioRevision;
         statusProc.running = true;
     }
@@ -203,9 +207,8 @@ Singleton {
         id: statusProc
         property int revision: 0
         command: ["bash", Quickshell.shellPath("scripts/audio/audio-status.sh")]
-        Component.onCompleted: root.refresh()
         onExited: {
-            if (revision !== root.audioRevision)
+            if (root.refreshPending || revision !== root.audioRevision)
                 Qt.callLater(root.refresh);
         }
         stdout: StdioCollector {
@@ -240,12 +243,14 @@ Singleton {
                     root.volumeMuted = active ? active.mute : false;
                     var channels = active ? Object.values(active.volume) : [];
                     root.volumeLevel = channels.length ? Math.round(channels.reduce((sum, channel) => sum + parseInt(channel.value_percent, 10), 0) / channels.length) : 0;
+                    readRetry.stop();
                     if (root.errorMessage === "Audio server unavailable.")
                         root.errorMessage = "";
                 } catch (error) {
                     // A failed check is not a device-removal event. Keep the last
                     // confirmed controls until a successful snapshot replaces them.
                     root.errorMessage = "Audio server unavailable.";
+                    readRetry.restart();
                 }
             }
         }
@@ -287,9 +292,35 @@ Singleton {
     }
 
     Timer {
-        interval: Settings.audioInterval
-        running: true
-        repeat: true
+        id: eventRefresh
+        interval: 100
         onTriggered: root.refresh()
     }
+    Timer {
+        id: readRetry
+        interval: 5000
+        onTriggered: root.refresh()
+    }
+    Process {
+        id: subscription
+        command: ["pactl", "subscribe"]
+        environment: ({LC_ALL: "C"})
+        running: true
+        onStarted: eventRefresh.start()
+        stdout: SplitParser {
+            onRead: data => {
+                // Snapshot commands create client events of their own.
+                if (/ on (server|sink|source|sink-input|card) #/.test(data) && !eventRefresh.running)
+                    eventRefresh.start();
+            }
+        }
+        stderr: SplitParser { onRead: data => {} }
+    }
+    Timer {
+        interval: 5000
+        running: !subscription.running
+        repeat: true
+        onTriggered: subscription.running = true
+    }
+    Component.onCompleted: eventRefresh.start()
 }

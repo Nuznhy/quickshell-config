@@ -16,6 +16,7 @@ Singleton {
     property var workspaceWindows: ({})
     property string windowsJson: "{}"
     property bool refreshPending: false
+    property int openPreviews: 0
 
     function requestRefresh() {
         refreshPending = true;
@@ -121,17 +122,22 @@ Singleton {
         }
     }
 
-    // Update on Hyprland events
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            root.requestRefresh();
+            const name = event.name.replace(/v2$/, "");
+            if (["openwindow", "closewindow", "movewindow", "windowtitle", "activewindow", "changefloatingmode",
+                    "fullscreen", "minimize", "togglegroup", "moveintogroup", "moveoutofgroup", "pin",
+                    "workspace", "createworkspace", "destroyworkspace", "moveworkspace", "changeworkspaceid", "activespecial",
+                    "focusedmon", "monitoradded", "monitorremoved", "configreloaded"].includes(name)) {
+                root.requestRefresh();
+            }
         }
     }
 
-    // Backup timer
+    // Floating-window moves and resizes may only be visible in a geometry snapshot.
     Timer {
-        interval: Settings.workspaceInterval
+        interval: root.openPreviews > 0 ? Settings.workspaceInterval : 10000
         running: true
         repeat: true
         onTriggered: root.requestRefresh()

@@ -100,6 +100,11 @@ Item {
             y: Settings.popupPadding
             width: root.previewWidth
             sourceComponent: WorkspacePreviewContent {
+                Component.onCompleted: {
+                    Workspaces.openPreviews++;
+                    Workspaces.requestRefresh();
+                }
+                Component.onDestruction: Workspaces.openPreviews--
                 workspaceId: root.workspaceId
                 monitorName: root.monitor?.name || root.screen?.name || ""
                 monitorBounds: root.monitorBounds
