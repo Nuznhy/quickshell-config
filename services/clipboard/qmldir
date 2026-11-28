@@ -1,0 +1,2 @@
+module qs.services.clipboard
+singleton Clipboard 1.0 Clipboard.qml

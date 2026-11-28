@@ -25,6 +25,7 @@ Install the packages for the features you use:
 | --- | --- |
 | Network | `networkmanager`, `libnm`, `python-gobject`, `nm-connection-editor`; your NetworkManager Wi-Fi backend and VPN plugins |
 | Bluetooth | `bluez`, `python-gobject`, `glib2` |
+| Clipboard history | `cliphist`, `wl-clipboard`, `file`; optional `wl-clip-persist` for clipboard persistence |
 | Brightness | `brightnessctl` for built-in displays; `ddcutil` for external monitors |
 | Night Shift | `hyprsunset` |
 | Lock and sleep | `hyprlock`, `hypridle` |
@@ -72,5 +73,16 @@ hl.bind("SUPER + CTRL + L",
 For external brightness, enable DDC/CI in the monitor settings and check
 `ddcutil detect --brief` as your normal user. An initial setup may need
 `sudo modprobe i2c-dev`. Power and hardware writes follow system polkit permissions.
+
+If a DDC brightness write fails verification, the helper checks again after a
+short settling delay. A confirmed value (allowing one raw unit of monitor
+rounding after a change) succeeds; a persistent mismatch reports the requested
+and actual percentages. If brightness stays unchanged, check the monitor's
+picture mode and dynamic contrast settings; some modes lock brightness controls.
+
+For clipboard collection, replace existing `wl-paste … --watch cliphist store`
+autostart commands with the [pause-aware collectors](../integrations/hyprland/clipboard.lua).
+Run each collector once per session; the popup does not start additional collectors.
+Existing `wl-clip-persist` setup can remain. See [clipboard behavior](configuration.md#clipboard-history).
 
 Next: [configure the shell](configuration.md).

@@ -1,0 +1,4 @@
+module qs.modules.osd
+OsdCard 1.0 OsdCard.qml
+OsdOverlay 1.0 OsdOverlay.qml
+OsdPlacement 1.0 OsdPlacement.js

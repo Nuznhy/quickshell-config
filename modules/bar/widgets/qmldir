@@ -18,3 +18,4 @@ ThemeWidget 1.0 ThemeWidget.qml
 Tray 1.0 Tray.qml
 VolumeWidget 1.0 VolumeWidget.qml
 WorkspaceBar 1.0 WorkspaceBar.qml
+ClipboardWidget 1.0 ClipboardWidget.qml

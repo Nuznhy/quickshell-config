@@ -1,0 +1,2 @@
+module qs.modules.clipboard
+ClipboardPanel 1.0 ClipboardPanel.qml

@@ -17,6 +17,7 @@ var widgets = [
     { id: "display-mode", label: "Duplicate laptop screen", section: "end", source: "widgets/DisplayModeWidget.qml" },
     { id: "desktop-tv", label: "Desktop / TV switch", section: "end", source: "widgets/DesktopTvWidget.qml" },
     { id: "battery", label: "Battery", section: "end", source: "widgets/BatteryWidget.qml", disabledByDefault: true },
+    { id: "clipboard", label: "Clipboard", section: "end", source: "widgets/ClipboardWidget.qml" },
     { id: "notifications", label: "Notifications", section: "end", source: "widgets/NotificationWidget.qml" },
     { id: "theme-mode", label: "Light / dark mode", section: "end", source: "widgets/ThemeModeWidget.qml" },
     { id: "settings", label: "Settings", section: "end", source: "widgets/ThemeWidget.qml" },

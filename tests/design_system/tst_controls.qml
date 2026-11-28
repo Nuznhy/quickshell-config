@@ -158,6 +158,49 @@ Item {
             wait(20);
             return item;
         }
+        function test_level_sliders_match_shared_primitive_data() {
+            return ["default", "minimal", "rounded", "windows7", "windowsxp"].reduce((rows, kit) => rows.concat([100, 150].map(maximum => ({
+                            tag: kit + "-" + maximum,
+                            kit: kit,
+                            maximum: maximum
+                        }))), []);
+        }
+        function test_level_sliders_match_shared_primitive(data) {
+            const previousKit = UiKit.previewKit;
+            try {
+                const reference = make(sliderFactory);
+                const level = make(audioFactory);
+                reference.y = 100;
+                level.y = 200;
+                reference.to = data.maximum;
+                level.maximum = data.maximum;
+                UiKit.previewKit = data.kit;
+                for (const enabled of [true, false]) {
+                    reference.enabled = enabled;
+                    level.enabled = enabled;
+                    waitForRendering(level);
+                    verify(grabImage(level).equals(grabImage(reference)), "same kit rendering at maximum " + data.maximum + ", enabled " + enabled);
+                }
+                reference.enabled = true;
+                level.enabled = true;
+                mouseMove(reference, reference.width / 2, reference.height / 2);
+                waitForRendering(reference);
+                const hovered = grabImage(reference);
+                mouseMove(level, level.width / 2, level.height / 2);
+                waitForRendering(level);
+                verify(grabImage(level).equals(hovered), "same hover rendering");
+                mousePress(reference, reference.width / 2, reference.height / 2);
+                waitForRendering(reference);
+                const pressed = grabImage(reference);
+                mouseRelease(reference, reference.width / 2, reference.height / 2);
+                mousePress(level, level.width / 2, level.height / 2);
+                waitForRendering(level);
+                verify(grabImage(level).equals(pressed), "same pressed rendering");
+                mouseRelease(level, level.width / 2, level.height / 2);
+            } finally {
+                UiKit.previewKit = previousKit;
+            }
+        }
         function test_button_mouse_keyboard_busy_and_disabled() {
             const button = make(buttonFactory);
             watch(button, "clicked");

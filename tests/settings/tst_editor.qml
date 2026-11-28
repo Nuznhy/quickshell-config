@@ -93,6 +93,31 @@ Item {
             mouseRelease(handle, outside.x, outside.y);
             compare(BarLayout.ids("center"), ["clock"]);
         }
+        function test_move_buttons_and_undo() {
+            mouseClick(control("drag-tray"));
+            mouseClick(control("move-earlier"));
+            compare(BarLayout.ids("start"), ["tray", "workspaces", "media"]);
+            mouseClick(control("undo-layout"));
+            compare(BarLayout.ids("start"), ["workspaces", "tray", "media"]);
+            mouseClick(control("move-later"));
+            compare(BarLayout.ids("start"), ["workspaces", "media", "tray"]);
+        }
+        function test_hidden_widget_slot_survives_reorder() {
+            BarLayout.setEnabled("tray", false);
+            wait(40);
+            verify(findChild(editor, "card-tray") === null);
+            dragTo("media", "start", 10);
+            compare(BarLayout.ids("start"), ["media", "workspaces", "tray"]);
+            BarLayout.setEnabled("tray", true);
+            wait(40);
+            verify(findChild(editor, "card-tray") !== null);
+        }
+        function test_configurable_row_opens_settings() {
+            settingsSpy.clear();
+            mouseClick(control("drag-clock"));
+            compare(settingsSpy.count, 1);
+            compare(settingsSpy.signalArguments[0][0], "clock");
+        }
         function test_vertical_and_reset() {
             Theme.verticalBar = true;
             dragTo("clock", "start", 10);

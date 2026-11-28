@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 BACKLIGHT = Path('/sys/class/backlight')
 
@@ -41,8 +42,8 @@ def parse_level(text):
     return int(match[1]), int(match[2])
 
 
-def ddc_level(bus):
-    return parse_level(command(['ddcutil', '--bus', bus, 'getvcp', '10', '--brief']))
+def ddc_level(bus, timeout=20):
+    return parse_level(command(['ddcutil', '--bus', bus, 'getvcp', '10', '--brief'], timeout=timeout))
 
 
 def read_display(display):
@@ -57,7 +58,7 @@ def read_display(display):
     return display
 
 
-def discover():
+def backlights():
     displays, warnings = [], []
     for device in sorted(BACKLIGHT.iterdir()) if BACKLIGHT.exists() else []:
         try:
@@ -71,6 +72,13 @@ def discover():
                                  error='' if supported else 'Install brightnessctl to adjust this screen.'))
         except (OSError, ValueError) as error:
             warnings.append(str(error))
+    return dict(displays=displays, error='\n'.join(warnings))
+
+
+def discover():
+    state = backlights()
+    displays = state['displays']
+    warnings = [state['error']] if state['error'] else []
     if not shutil.which('ddcutil'):
         warnings.append('Install ddcutil for external monitor brightness.')
     else:
@@ -86,7 +94,7 @@ def discover():
     return dict(displays=displays, error='\n'.join(warnings))
 
 
-def read_levels(identifiers):
+def read_levels(identifiers, timeout=20):
     """Read known devices without discovery or changes to their capabilities."""
     if not isinstance(identifiers, list) or any(not isinstance(item, str) for item in identifiers):
         raise ValueError('Expected a list of brightness device IDs.')
@@ -95,7 +103,7 @@ def read_levels(identifiers):
         result = dict(id=identifier)
         try:
             if re.fullmatch(r'ddc:\d+', identifier):
-                current, maximum = ddc_level(identifier.split(':')[1])
+                current, maximum = ddc_level(identifier.split(':')[1], timeout=timeout)
             elif re.fullmatch(r'backlight:[^/]+', identifier) and identifier.split(':')[1] not in ('.', '..'):
                 device = BACKLIGHT / identifier.split(':')[1]
                 current = int((device / 'brightness').read_text())
@@ -113,14 +121,36 @@ def read_levels(identifiers):
         return dict(levels=list(pool.map(read_one, identifiers)))
 
 
+def set_ddc_level(bus, percent):
+    previous, maximum = ddc_level(bus)
+    target = round(percent * maximum / 100)
+    try:
+        command(['ddcutil', '--bus', bus, 'setvcp', '10', str(target)])
+    except RuntimeError as error:
+        if not re.search(r'\bDDCRC_VERIFY\b|Verification failed for feature (?:0x)?10\b', str(error), re.I):
+            raise
+        # Some monitors report the old value immediately after a successful
+        # write. Recheck once after settling instead of sending another write.
+        time.sleep(0.3)
+        try:
+            current, read_maximum = ddc_level(bus, timeout=3)
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as read_error:
+            raise RuntimeError(f'Monitor brightness verification failed; readback unavailable: {read_error}') from error
+        # Continuous VCP values can round by one raw unit. An unchanged value
+        # must still fail unless it was already exactly the requested target.
+        if read_maximum == maximum and (current == target or (abs(current - target) == 1 and current != previous)):
+            return
+        actual = round(current * 100 / read_maximum)
+        raise RuntimeError(f'Monitor did not confirm brightness: requested {percent}%, reported {actual}%. '
+                           'Check the monitor picture mode and dynamic contrast settings.') from error
+
+
 def set_level(identifier, percent):
     percent = int(percent)
     if not 0 <= percent <= 100:
         raise ValueError('Brightness must be between 0 and 100%.')
     if re.fullmatch(r'ddc:\d+', identifier):
-        bus = identifier.split(':')[1]
-        _, maximum = ddc_level(bus)
-        command(['ddcutil', '--bus', bus, 'setvcp', '10', str(round(percent * maximum / 100))])
+        set_ddc_level(identifier.split(':')[1], percent)
     elif identifier.startswith('backlight:'):
         name = identifier.split(':', 1)[1]
         if not name or '/' in name or name in ('.', '..') or not (BACKLIGHT / name).is_dir():
@@ -132,17 +162,33 @@ def set_level(identifier, percent):
         raise ValueError('Unknown brightness device.')
 
 
+def watch_backlights():
+    previous = None
+    while True:
+        reading = backlights()
+        state = dict(backlights=reading['displays'], error=reading.get('error', ''))
+        if state != previous:
+            print(json.dumps(state), flush=True)
+            previous = state
+        if not state['backlights'] and not state['error']:
+            return
+        time.sleep(0.25)
+
+
 if __name__ == '__main__':
     try:
         if len(sys.argv) == 4 and sys.argv[1] == 'set':
             set_level(sys.argv[2], sys.argv[3])
             result = dict(ok=True)
-        elif len(sys.argv) == 3 and sys.argv[1] == 'levels':
-            result = read_levels(json.loads(sys.argv[2]))
+        elif len(sys.argv) == 2 and sys.argv[1] == 'watch':
+            watch_backlights()
+            sys.exit(0)
+        elif len(sys.argv) == 3 and sys.argv[1] in ('levels', 'background'):
+            result = read_levels(json.loads(sys.argv[2]), timeout=3 if sys.argv[1] == 'background' else 20)
         elif len(sys.argv) == 1:
             result = discover()
         else:
-            raise ValueError('Usage: brightness.py [set DEVICE PERCENT | levels JSON_IDS]')
+            raise ValueError('Usage: brightness.py [set DEVICE PERCENT | levels JSON_IDS | background JSON_IDS | watch]')
         print(json.dumps(result))
     except Exception as error:
         print(json.dumps(dict(error=str(error))))

@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix='qs-settings-test-') as directory:
     for subdir in ['config', 'components', 'modules/settings', 'modules/bar/widgets', 'runtime']:
         (target / subdir).mkdir(parents=True, exist_ok=True, mode=0o700)
     for name in ['ControlSwitch.qml', 'NotificationButton.qml', 'WallpaperSelector.qml',
-                 'WallpaperPage.qml', 'WallhavenBrowser.qml', 'SettingsIcon.qml', 'SettingsIconEditor.qml', 'BarFontPicker.qml', 'WorkspaceSettingsPanel.qml']:
+                 'WallpaperPage.qml', 'WallpaperPreview.qml', 'WallhavenBrowser.qml', 'SettingsIcon.qml', 'SettingsIconEditor.qml', 'BarFontPicker.qml', 'WorkspaceSettingsPanel.qml']:
         shutil.copyfile(component_path(root, name), component_path(target, name))
     # Offline Wallhaven service: records requests; tests emit downloads directly.
     prepare_service_dirs(target)
@@ -120,14 +120,18 @@ import qs.config as ConfigScripts
 QtObject {
     property var state: ConfigScripts.BarLayoutData.defaults()
     property bool ready: true
+    property var undoStack: []
+    readonly property bool canUndo: undoStack.length > 0
+    function commit(next) { undoStack = undoStack.concat([state]); state = next; }
+    function undo() { if (!canUndo) return; state = undoStack[undoStack.length - 1]; undoStack = undoStack.slice(0, -1); }
     property bool showMedia: true
     property bool showWorkspaces: true
     function ids(section) { return state.sections[section]; }
     function entry(id) { return ConfigScripts.BarLayoutData.widget(id); }
     function isEnabled(id) { return !state.disabled.includes(id); }
-    function reset() { state = ConfigScripts.BarLayoutData.defaults(); }
-    function setEnabled(id, enabled) { state = ConfigScripts.BarLayoutData.setEnabled(state, id, enabled); }
-    function move(id, section, index) { state = ConfigScripts.BarLayoutData.move(state, id, section, index); }
+    function reset() { commit(ConfigScripts.BarLayoutData.defaults()); }
+    function setEnabled(id, enabled) { commit(ConfigScripts.BarLayoutData.setEnabled(state, id, enabled)); }
+    function move(id, section, index) { commit(ConfigScripts.BarLayoutData.move(state, id, section, index)); }
 }
 ''')
     for name, conditional in [('WorkspaceBar', 'implicitWidth: BarLayout.showWorkspaces ? 30 : 0'),
@@ -225,6 +229,7 @@ ShellRoot {
     for subdir in ['components', 'config', 'services', 'modules', 'scripts', 'kits']:
         shutil.copytree(root / subdir, target / subdir, dirs_exist_ok=True)
     (target / 'shell.qml').write_text('''import QtQuick
+import QtQuick.Window
 import Quickshell
 import Quickshell.Io
 import qs.config
@@ -233,18 +238,59 @@ import qs.services.settings
 import qs.modules.settings
 ShellRoot {
     SettingsWindow { id: window }
+    function findControl(item, name) {
+        if (item.objectName === name) return item;
+        for (const child of item.children || []) {
+            const found = findControl(child, name);
+            if (found) return found;
+        }
+        return null;
+    }
     IpcHandler {
         target: "test"
+        function searchSettings(query: string): string {
+            findControl(window.contentItem, "settings-search").text = query;
+            return JSON.stringify(window.searchResults);
+        }
+        function openSearch(): string {
+            window.openResult(0);
+            return JSON.stringify({page: window.selectedPage, section: window.highlightKey, widget: window.widgetSettings});
+        }
+        function showPage(page: int, compact: bool): void {
+            window.selectedPage = page;
+            window.widgetSettings = "";
+            window.barTab = 0;
+            window.contentItem.Window.window.width = compact ? 640 : 1040;
+            window.contentItem.Window.window.height = compact ? 600 : 800;
+        }
+        function stylePage(): void { window.barTab = 1; }
+        function capture(name: string): void {
+            findControl(window.contentItem, "settings-content").grabToImage(result => result.saveToFile(Quickshell.env("QS_SETTINGS_PREVIEW_DIR") + "/" + name + ".png"));
+        }
+        function resave(): void { Theme.save(); BarLayout.save(); }
+        function changeSize(): void { Theme.setFontSize(Theme.fontSize === 20 ? 21 : 20); }
+        function checkUndo(): bool {
+            const before = JSON.stringify(BarLayout.state);
+            BarLayout.move("clock", "start", 0);
+            BarLayout.undo();
+            let valid = JSON.stringify(BarLayout.state) === before;
+            const font = Theme.barFontFamily;
+            Theme.resetSection("typography");
+            valid = valid && Theme.barFontFamily === Theme.defaultBarFontFamily;
+            Theme.undoReset();
+            return valid && Theme.barFontFamily === font;
+        }
         function hideAll(): void {
             for (const entry of BarLayout.registry) BarLayout.setEnabled(entry.id, false);
         }
         function status(): string {
-            return JSON.stringify({visible: window.visible, opened: ShellSettings.opened,
+            return JSON.stringify({visible: window.visible, opened: ShellSettings.opened, compact: window.compact,
                 ready: Theme.ready && BarLayout.ready && WorkspaceAppearance.ready, workspace: WorkspaceAppearance.state, disabled: BarLayout.state.disabled.length,
                 font: Theme.barFontFamily, folder: Theme.wallpaperFolder, icon: Theme.settingsIcon, iconSource: Theme.settingsIconSource,
                 separateWallpapers: Theme.separateWallpapers, wallpapers: Theme.wallpapers,
                 lightWallpapers: Theme.lightWallpapers, darkWallpapers: Theme.darkWallpapers,
                 lockScreen: Theme.lockScreen, widgetStyle: Theme.widgetStyle,
+                saving: Theme.saving || BarLayout.saving, saved: Theme.saved || BarLayout.saved,
                 error: Theme.errorMessage});
         }
         function resetWidgetStyle(): void { Theme.resetWidgetStyle(); }
@@ -310,8 +356,8 @@ ShellRoot {
         process = subprocess.Popen(['quickshell', '--path', str(target)], env=env,
                                    stdout=log, stderr=subprocess.STDOUT)
         try:
-            def ipc(target_name, action):
-                result = subprocess.run(['quickshell', 'ipc', '--path', str(target), 'call', target_name, action],
+            def ipc(target_name, action, *args):
+                result = subprocess.run(['quickshell', 'ipc', '--path', str(target), 'call', target_name, action, *map(str, args)],
                                         env=env, capture_output=True, text=True, timeout=5)
                 if result.returncode:
                     raise RuntimeError(result.stdout + result.stderr)
@@ -343,8 +389,32 @@ ShellRoot {
             assert ipc('test', 'monitoringPanels') == '0'
             assert ipc('test', 'monitoring') == 'true'
             assert ipc('test', 'monitoringPanels') == '1'
+            assert json.loads(ipc('test', 'searchSettings', 'opacity'))[0]['section'] == 'geometry'
+            assert json.loads(ipc('test', 'openSearch')) == dict(page=1, section='geometry', widget='')
+            assert json.loads(ipc('test', 'searchSettings', 'font'))[0]['section'] == 'typography'
+            assert json.loads(ipc('test', 'openSearch')) == dict(page=0, section='typography', widget='')
+            assert json.loads(ipc('test', 'searchSettings', 'no-such-setting')) == []
+            ipc('test', 'searchSettings', '')
+            for page in range(5):
+                ipc('test', 'showPage', page, 'false')
+                time.sleep(.15)
+                if os.environ.get('QS_SETTINGS_PREVIEW_DIR'):
+                    ipc('test', 'capture', f'page-{page}')
+                    time.sleep(.15)
+            ipc('test', 'showPage', 1, 'true')
+            time.sleep(.15)
+            assert json.loads(ipc('test', 'status'))['compact']
+            if os.environ.get('QS_SETTINGS_PREVIEW_DIR'):
+                ipc('test', 'capture', 'compact-layout')
+                time.sleep(.15)
+            ipc('test', 'stylePage')
+            time.sleep(.15)
+            if os.environ.get('QS_SETTINGS_PREVIEW_DIR'):
+                ipc('test', 'capture', 'compact-style')
+                time.sleep(.15)
+            print('PASS: settings search destinations and responsive pages', flush=True)
             ipc('test', 'hideAll')
-            assert json.loads(ipc('test', 'status'))['disabled'] == 19
+            assert json.loads(ipc('test', 'status'))['disabled'] == 20
             ipc('settings', 'close')
             assert not json.loads(ipc('test', 'status'))['visible']
             assert ipc('test', 'monitoringPanels') == '0'
@@ -355,7 +425,26 @@ ShellRoot {
             ipc('test', 'preferences')
             time.sleep(.4)
             preferences = json.loads(ipc('test', 'status'))
-            assert not preferences['error'], preferences
+            assert not preferences['error'] and not preferences['saving'] and preferences['saved'], preferences
+            assert ipc('test', 'checkUndo') == 'true'
+            time.sleep(.4)
+            ipc('test', 'resave')
+            time.sleep(.4)
+            assert not json.loads(ipc('test', 'status'))['saving']
+            theme_file, = (target / 'state').rglob('theme.json')
+            theme_file.unlink()
+            theme_file.mkdir()
+            ipc('test', 'changeSize')
+            time.sleep(.4)
+            failed = json.loads(ipc('test', 'status'))
+            assert 'could not save' in failed['error'] and not failed['saving'], failed
+            theme_file.rmdir()
+            ipc('test', 'resave')
+            time.sleep(.4)
+            recovered = json.loads(ipc('test', 'status'))
+            assert not recovered['error'] and not recovered['saving'], recovered
+            assert theme_file.is_file()
+            print('PASS: repeated saves and retry after a write failure', flush=True)
             assert preferences['workspace'] == dict(version=1, showIcons=False, iconStyle='nerd', separator='::', capsule=True)
             assert preferences['widgetStyle'] == dict(lines='off', background='instant', duration=420, strength=23)
             assert preferences['font'] == 'DejaVu Sans'

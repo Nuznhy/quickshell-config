@@ -70,6 +70,12 @@ Singleton {
         return enabled.length ? enabled : names.slice(0, 1);
     }
     readonly property int maximumBarRadius: Math.floor(Settings.barHeight / 2)
+    property bool retryingSave: false
+    property bool saveQueued: false
+    property bool writing: false
+    property bool saved: false
+    readonly property bool saving: appearanceSaveTimer.running || writing
+    property var resetUndo: null
     property bool ready: false
     property string errorMessage: ""
     readonly property bool isDark: mode === "dark"
@@ -128,10 +134,64 @@ Singleton {
         save();
     }
 
-    function save() {
-        appearanceSaveTimer.stop();
+    function resetSection(section) {
+        const keys = section === "geometry" ? ["barPosition", "barOpacity", "barRadius", "barTopMargin", "barSideMargin"] : section === "typography" ? ["fontSize", "barFontFamily", "settingsIcon", "settingsIconSource"] : section === "widget-style" ? ["widgetStyle"] : [];
+        if (!ready || !keys.length)
+            return;
+        const values = {};
+        keys.forEach(key => values[key] = root[key]);
+        resetUndo = values;
+        if (section === "geometry") {
+            barPosition = "top";
+            barOpacity = 1;
+            barRadius = 0;
+            barTopMargin = 0;
+            barSideMargin = 0;
+        } else if (section === "typography") {
+            fontSize = 20;
+            barFontFamily = defaultBarFontFamily;
+            settingsIcon = defaultSettingsIcon;
+            settingsIconSource = "";
+        } else {
+            widgetStyle = ConfigScripts.WidgetStyle.defaults();
+        }
+        save();
+    }
+    function undoReset() {
+        if (!resetUndo)
+            return;
+        const values = resetUndo;
+        resetUndo = null;
+        Object.keys(values).forEach(key => root[key] = values[key]);
+        save();
+    }
+
+    function retryAfterReload() {
+        if (!retryingSave)
+            return false;
+        retryingSave = false;
+        writing = false;
+        saveQueued = false;
         errorMessage = "";
-        stateFile.setText(JSON.stringify({
+        Qt.callLater(root.save);
+        return true;
+    }
+    function save() {
+        if (!ready)
+            return;
+        appearanceSaveTimer.stop();
+        if (writing) {
+            saveQueued = true;
+            return;
+        }
+        // FileView caches failed writes too; reload before retrying identical data.
+        if (errorMessage) {
+            retryingSave = true;
+            writing = true;
+            stateFile.reload();
+            return;
+        }
+        const serialized = JSON.stringify({
             uiKit: uiKit,
             preset: preset,
             mode: mode,
@@ -161,7 +221,13 @@ Singleton {
             darkWallpapers: darkWallpapers,
             settingsIcon: settingsIcon,
             settingsIconSource: settingsIconSource
-        }, null, 2) + "\n");
+        }, null, 2) + "\n";
+        if (stateFile.text() === serialized) {
+            saved = true;
+            return;
+        }
+        writing = true;
+        stateFile.setText(serialized);
     }
 
     function wallpaperMode(variant) {
@@ -302,8 +368,7 @@ Singleton {
     function resetWidgetStyle() {
         if (!ready)
             return;
-        widgetStyle = ConfigScripts.WidgetStyle.defaults();
-        appearanceSaveTimer.restart();
+        resetSection("widget-style");
     }
 
     function setBarOpacity(value) {
@@ -342,6 +407,8 @@ Singleton {
         path: Quickshell.statePath("theme.json")
         printErrors: false
         onLoaded: {
+            if (root.retryAfterReload())
+                return;
             if (root.ready)
                 return;
             try {
@@ -387,11 +454,23 @@ Singleton {
             root.ready = true;
         }
         onLoadFailed: error => {
+            if (root.retryAfterReload())
+                return;
             if (error !== FileViewError.FileNotFound)
                 root.errorMessage = "Could not read saved theme settings.";
             root.ready = true;
         }
+        onSaved: {
+            root.writing = false;
+            root.saved = true;
+            if (root.saveQueued) {
+                root.saveQueued = false;
+                Qt.callLater(root.save);
+            }
+        }
         onSaveFailed: error => {
+            root.writing = false;
+            root.saveQueued = false;
             root.errorMessage = "Theme applied, but could not save it.";
             console.warn(root.errorMessage, FileViewError.toString(error));
         }

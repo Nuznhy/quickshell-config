@@ -5,6 +5,7 @@ import qs.config
 import qs.services.wallpaper
 
 Rectangle {
+    id: scene
     width: 800
     height: 760
     color: Theme.bg
@@ -17,7 +18,23 @@ Rectangle {
     TestCase {
         name: "WallpaperGallery"
         when: windowShown
+        SignalSpy {
+            id: dismissed
+            target: page
+            signalName: "dismissed"
+        }
+        function viewer() {
+            return findChild(page, "wallpaper-preview");
+        }
+        function closePreview() {
+            viewer().close();
+            tryCompare(viewer(), "visible", false);
+        }
         function init() {
+            closePreview();
+            page.visible = true;
+            page.y = 20;
+            dismissed.clear();
             Theme.wallpaperFolder = "";
             Theme.wallpapers = {};
             Theme.lightWallpapers = {};
@@ -78,6 +95,92 @@ Rectangle {
             compare(Theme.wallpaperFor("DP-1"), "");
             wait(100);
             grabImage(page.parent).save("/tmp/quickshell-wallpaper-wallhaven.png");
+        }
+        function test_right_click_local_previews_without_applying() {
+            Theme.setWallpaperFolder(Qt.resolvedUrl("gallery").toString());
+            tryCompare(page, "imageCount", 2);
+            const tile = findChild(page, "wallpaper-image-first image.svg");
+            tryCompare(tile, "enabled", true);
+            mouseClick(tile, tile.width / 2, tile.height / 2, Qt.RightButton);
+            tryCompare(viewer(), "visible", true);
+            compare(viewer().imageSource, Qt.resolvedUrl("gallery/first image.svg").toString());
+            compare(Theme.wallpaperFor("DP-1"), "");
+            compare(Theme.wallpaperFor("HDMI-A-1"), "");
+            const picture = findChild(viewer(), "wallpaper-preview-image");
+            tryCompare(picture, "status", Image.Ready);
+            verify(picture.paintedWidth > tile.width * 2);
+            verify(Math.abs(picture.paintedWidth / picture.paintedHeight - 800 / 450) < 0.01);
+            compare(picture.fillMode, Image.PreserveAspectFit);
+            verify(viewer().width <= scene.width);
+            verify(viewer().height <= scene.height);
+            const close = findChild(viewer(), "wallpaper-preview-close");
+            verify(close.mapToItem(viewer().contentItem, 0, 0).x + close.width <= viewer().availableWidth + 1);
+            verify(picture.paintedWidth <= picture.width + 1);
+            verify(picture.paintedHeight <= picture.height + 1);
+            wait(200);
+            grabImage(viewer().parent).save("/tmp/quickshell-wallpaper-full-preview.png");
+            keyClick(Qt.Key_Escape);
+            tryCompare(viewer(), "visible", false);
+            compare(dismissed.count, 0);
+            compare(viewer().imageSource, "");
+            verify(tile.activeFocus);
+            mouseClick(tile);
+            tryVerify(() => Theme.wallpaperFor("DP-1") !== "");
+        }
+        function test_current_monitor_preview_and_keyboard_access() {
+            const image = Qt.resolvedUrl("test wallpaper.svg").toString();
+            Theme.setWallpaper("DP-1", image);
+            const button = findChild(page, "wallpaper-browse-DP-1");
+            mouseClick(button, button.width / 2, button.height / 2, Qt.RightButton);
+            tryCompare(viewer(), "visible", true);
+            compare(decodeURI(viewer().imageSource), decodeURI(image));
+            compare(findChild(page, "wallpaper-card-DP-1").candidate, "");
+            mouseClick(findChild(viewer(), "wallpaper-preview-close"));
+            tryCompare(viewer(), "visible", false);
+            button.forceActiveFocus();
+            keyClick(Qt.Key_F10, Qt.ShiftModifier);
+            tryCompare(viewer(), "visible", true);
+            compare(Theme.wallpaperFor("DP-1"), image);
+            page.visible = false;
+            tryCompare(viewer(), "visible", false);
+            compare(viewer().imageSource, "");
+        }
+        function test_wallhaven_preview_uses_original_without_downloading_or_applying() {
+            page.gallerySource = "wallhaven";
+            const image = Qt.resolvedUrl("test wallpaper.svg").toString();
+            Wallhaven.items = [
+                {
+                    id: "preview",
+                    thumb: Qt.resolvedUrl("gallery/first image.svg").toString(),
+                    full: image,
+                    resolution: "800x450",
+                    purity: "sfw"
+                }
+            ];
+            tryVerify(() => findChild(page, "wallhaven-image-preview") !== null);
+            const tile = findChild(page, "wallhaven-image-preview");
+            // Bring the result into this fixed test viewport, as a settings scroll would.
+            wait(50);
+            page.y = 20 - tile.mapToItem(page, 0, 0).y;
+            wait(30);
+            verify(tile.mapToItem(scene, 0, 0).y >= 0);
+            verify(tile.mapToItem(scene, 0, 0).y + tile.height < scene.height);
+            mouseClick(tile, tile.width / 2, tile.height / 2, Qt.RightButton);
+            tryCompare(viewer(), "visible", true);
+            compare(decodeURI(viewer().imageSource), decodeURI(image));
+            compare(Wallhaven.lastDownload, null);
+            compare(Theme.wallpaperFor("DP-1"), "");
+            closePreview();
+            mouseClick(tile);
+            compare(Wallhaven.lastDownload.item.id, "preview");
+        }
+        function test_error_and_outside_dismissal() {
+            viewer().show(Qt.resolvedUrl("not an image.jpg"), "Unavailable image", null);
+            tryCompare(findChild(viewer(), "wallpaper-preview-image"), "status", Image.Error);
+            mouseClick(scene, 2, 2);
+            tryCompare(viewer(), "visible", false);
+            compare(Theme.wallpaperFor("DP-1"), "");
+            compare(dismissed.count, 0);
         }
         function test_folder_filters_and_switches() {
             Theme.setWallpaperFolder(Qt.resolvedUrl("gallery").toString());

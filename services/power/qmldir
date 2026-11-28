@@ -1,0 +1,2 @@
+module qs.services.power
+singleton PowerActions 1.0 PowerActions.qml

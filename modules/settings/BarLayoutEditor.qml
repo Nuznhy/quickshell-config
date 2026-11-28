@@ -9,6 +9,14 @@ import qs.components.shared
 FocusScope {
     id: root
     signal settingsRequested(string widgetId)
+    property string selectedId: ""
+    property string hoveredId: ""
+    readonly property var sectionNames: Theme.verticalBar ? ["Top", "Middle", "Bottom"] : ["Left", "Center", "Right"]
+    readonly property var shownIds: ["start", "center", "end"].reduce((ids, section) => ids.concat(root.visibleIds(section)), [])
+    readonly property var hiddenIds: BarLayout.state.disabled
+    readonly property string hiddenId: hiddenIds[hiddenPicker.currentIndex] || ""
+    readonly property string selectedSection: ["start", "center", "end"].find(section => BarLayout.ids(section).includes(selectedId)) || ""
+    readonly property int selectedIndex: selectedSection ? visibleIds(selectedSection).indexOf(selectedId) : -1
     property string dragId: ""
     property bool dragCanceled: false
     property point pointer: Qt.point(0, 0)
@@ -49,11 +57,25 @@ FocusScope {
             break;
         }
     }
+    function visibleIds(section) {
+        return BarLayout.ids(section).filter(id => BarLayout.isEnabled(id));
+    }
+    // Drag targets are visible boundaries; hidden widgets keep their saved slots.
+    function moveVisible(id, section, index) {
+        const visible = visibleIds(section);
+        const all = BarLayout.ids(section);
+        BarLayout.move(id, section, index < visible.length ? all.indexOf(visible[index]) : all.length);
+    }
+    function moveSelected(offset) {
+        if (selectedIndex < 0)
+            return;
+        moveVisible(selectedId, selectedSection, selectedIndex + (offset > 0 ? 2 : -1));
+    }
     function finishDrag() {
         const id = dragId, section = destination, index = insertionIndex;
         cancelDrag();
         if (id && section && index >= 0)
-            BarLayout.move(id, section, index);
+            moveVisible(id, section, index);
     }
 
     Timer {
@@ -79,8 +101,42 @@ FocusScope {
         spacing: Design.space16
         UI.RowLayout {
             Layout.fillWidth: true
-            Item {
+            UI.ComboBox {
+                objectName: "selected-widget"
                 Layout.fillWidth: true
+                Layout.minimumWidth: 100
+                model: ["Select widget…"].concat(root.shownIds.map(id => BarLayout.entry(id).label))
+                currentIndex: root.shownIds.indexOf(root.selectedId) + 1
+                Accessible.name: "Widget to move"
+                onActivated: index => root.selectedId = root.shownIds[index - 1] || ""
+            }
+            UI.Button {
+                objectName: "move-earlier"
+                text: "Earlier"
+                enabled: root.selectedIndex > 0 && !root.dragging
+                onClicked: root.moveSelected(-1)
+            }
+            UI.Button {
+                objectName: "move-later"
+                text: "Later"
+                enabled: root.selectedIndex >= 0 && root.selectedIndex < root.visibleIds(root.selectedSection).length - 1 && !root.dragging
+                onClicked: root.moveSelected(1)
+            }
+            UI.ComboBox {
+                objectName: "move-section"
+                Layout.preferredWidth: 112
+                model: root.sectionNames
+                currentIndex: ["start", "center", "end"].indexOf(root.selectedSection)
+                displayText: currentIndex >= 0 ? "To " + currentText : "Move to…"
+                enabled: root.selectedId !== "" && !root.dragging
+                Accessible.name: "Move selected widget to section"
+                onActivated: index => BarLayout.move(root.selectedId, ["start", "center", "end"][index], BarLayout.ids(["start", "center", "end"][index]).length)
+            }
+            UI.Button {
+                objectName: "undo-layout"
+                text: "Undo"
+                enabled: BarLayout.canUndo && !root.dragging
+                onClicked: BarLayout.undo()
             }
             NotificationButton {
                 objectName: "resetLayout"
@@ -111,7 +167,7 @@ FocusScope {
                     UI.Text {
                         x: Design.panelPadding
                         y: 14
-                        text: (Theme.verticalBar ? ["Top", "Middle", "Bottom"] : ["Start", "Center", "End"])[lane.index]
+                        text: root.sectionNames[lane.index]
                         color: Design.text
                         font.family: Design.fontFamily
                         role: "section"
@@ -139,7 +195,7 @@ FocusScope {
                         }
                         Repeater {
                             id: cards
-                            model: BarLayout.ids(lane.section)
+                            model: root.visibleIds(lane.section)
                             delegate: Rectangle {
                                 id: card
                                 required property string modelData
@@ -152,7 +208,7 @@ FocusScope {
                                 radius: Design.radiusControl
                                 color: handle.containsMouse ? Design.border : Design.surfaceRaised
                                 opacity: root.dragId === modelData ? 0.3 : BarLayout.isEnabled(modelData) ? 1 : 0.55
-                                border.color: handle.activeFocus ? Design.accent : "transparent"
+                                border.color: root.selectedId === modelData ? Design.accent : "transparent"
                                 MouseArea {
                                     id: handle
                                     objectName: "drag-" + card.modelData
@@ -163,6 +219,7 @@ FocusScope {
                                     cursorShape: root.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                                     property point start
                                     onPressed: event => {
+                                        root.selectedId = card.modelData;
                                         start = mapToItem(root, event.x, event.y);
                                         root.dragCanceled = false;
                                         root.forceActiveFocus();
@@ -176,13 +233,19 @@ FocusScope {
                                         if (root.dragging)
                                             root.updateTarget(p);
                                     }
-                                    onReleased: root.finishDrag()
+                                    onContainsMouseChanged: root.hoveredId = containsMouse ? card.modelData : ""
+                                    onReleased: {
+                                        const wasDragging = root.dragging || root.dragCanceled;
+                                        root.finishDrag();
+                                        if (!wasDragging && BarLayout.entry(card.modelData).settings)
+                                            root.settingsRequested(card.modelData);
+                                    }
                                     onCanceled: root.cancelDrag()
                                     UI.Text {
                                         anchors.fill: parent
                                         anchors.leftMargin: Design.space8
                                         anchors.rightMargin: Design.space4
-                                        text: "⠿  " + BarLayout.entry(card.modelData).label
+                                        text: "⠿  " + BarLayout.entry(card.modelData).label + (BarLayout.entry(card.modelData).settings ? "   ›" : "")
                                         color: Design.text
                                         font.family: Design.fontFamily
                                         role: "body"
@@ -191,16 +254,19 @@ FocusScope {
                                     }
                                 }
                                 UI.IconButton {
+                                    id: configureButton
                                     objectName: "settings-" + card.modelData
                                     visible: !!BarLayout.entry(card.modelData).settings
                                     anchors.right: parent.right
-                                    anchors.rightMargin: Design.space8 + Design.switchWidth + Design.space8
+                                    anchors.rightMargin: 54
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 28
                                     height: 28
                                     text: "󰒓"
                                     enabled: BarLayout.ready && !root.dragging
                                     Accessible.name: "Configure " + BarLayout.entry(card.modelData).label
+                                    ToolTip.visible: hovered || activeFocus
+                                    ToolTip.text: configureButton.Accessible.name
                                     onClicked: root.settingsRequested(card.modelData)
                                 }
                                 ControlSwitch {
@@ -211,7 +277,11 @@ FocusScope {
                                     value: BarLayout.isEnabled(card.modelData)
                                     enabled: BarLayout.ready && !root.dragging
                                     Accessible.name: "Show " + BarLayout.entry(card.modelData).label
-                                    onChangeRequested: value => BarLayout.setEnabled(card.modelData, value)
+                                    onChangeRequested: value => {
+                                        BarLayout.setEnabled(card.modelData, value);
+                                        if (!value)
+                                            hiddenPicker.currentIndex = root.hiddenIds.indexOf(card.modelData);
+                                    }
                                 }
                             }
                         }
@@ -226,6 +296,46 @@ FocusScope {
                         }
                     }
                 }
+            }
+        }
+        UI.RowLayout {
+            Layout.fillWidth: true
+            visible: root.hiddenIds.length > 0
+            UI.ColumnLayout {
+                Layout.fillWidth: true
+                UI.Text {
+                    text: "Hidden widgets (" + root.hiddenIds.length + ")"
+                    role: "label"
+                    color: Design.text
+                }
+                UI.Text {
+                    text: "Their saved positions are kept."
+                    role: "caption"
+                    color: Design.textSecondary
+                }
+            }
+            UI.ComboBox {
+                id: hiddenPicker
+                objectName: "hidden-widgets"
+                Layout.preferredWidth: 160
+                model: root.hiddenIds.map(id => BarLayout.entry(id).label)
+                Accessible.name: "Hidden widgets"
+            }
+            UI.IconButton {
+                id: configureHidden
+                objectName: "settings-" + root.hiddenId
+                text: "󰒓"
+                visible: !!root.hiddenId && !!BarLayout.entry(root.hiddenId).settings
+                Accessible.name: "Configure " + (root.hiddenId ? BarLayout.entry(root.hiddenId).label : "widget")
+                ToolTip.visible: hovered || activeFocus
+                ToolTip.text: configureHidden.Accessible.name
+                onClicked: root.settingsRequested(root.hiddenId)
+            }
+            UI.Button {
+                objectName: "toggle-" + root.hiddenId
+                text: "Show"
+                enabled: !!root.hiddenId && BarLayout.ready
+                onClicked: BarLayout.setEnabled(root.hiddenId, true)
             }
         }
     }

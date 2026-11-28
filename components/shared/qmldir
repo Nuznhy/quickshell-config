@@ -3,3 +3,4 @@ AppearanceSlider 1.0 AppearanceSlider.qml
 BarHoverIndicator 1.0 BarHoverIndicator.qml
 ControlSwitch 1.0 ControlSwitch.qml
 NotificationButton 1.0 NotificationButton.qml
+SettingsSection 1.0 SettingsSection.qml

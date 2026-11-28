@@ -6,6 +6,25 @@ import qs.config
 
 Singleton {
     id: root
+    signal indicatorRequested(string kind, int value, bool muted, string label)
+    property var indicatorBaselines: ({})
+    property var silentDevices: ({})
+
+    // Compare confirmed snapshots, never optimistic slider values.
+    function observeIndicator(kind, device, value, muted, label) {
+        const previous = indicatorBaselines[kind];
+        const key = kind + ":" + device;
+        if (device && previous && previous.device === device && !silentDevices[key] && (previous.muted !== muted || (kind === "volume" && previous.value !== value))) {
+            indicatorRequested(kind, value, muted, label);
+        }
+        indicatorBaselines[kind] = device ? {
+            device: device,
+            value: value,
+            muted: muted
+        } : null;
+        delete silentDevices[key];
+    }
+
     property int volumeLevel: 0
     property bool volumeMuted: false
     property var outputs: []
@@ -155,6 +174,7 @@ Singleton {
     }
 
     function deviceCommand(action, device, value) {
+        silentDevices[(action.startsWith("set-source-") ? "microphone:" : "volume:") + device] = true;
         audioRevision++;
         enqueue(pendingDeviceCommands, ["pactl", action, device, value]);
         errorMessage = "";
@@ -243,12 +263,15 @@ Singleton {
                     root.volumeMuted = active ? active.mute : false;
                     var channels = active ? Object.values(active.volume) : [];
                     root.volumeLevel = channels.length ? Math.round(channels.reduce((sum, channel) => sum + parseInt(channel.value_percent, 10), 0) / channels.length) : 0;
+                    root.observeIndicator("volume", root.available ? root.defaultOutput : "", root.volumeLevel, root.volumeMuted, "Volume");
+                    root.observeIndicator("microphone", root.microphoneAvailable ? root.defaultMicrophone : "", root.microphoneVolume, root.microphoneMuted, "Microphone");
                     readRetry.stop();
                     if (root.errorMessage === "Audio server unavailable.")
                         root.errorMessage = "";
                 } catch (error) {
                     // A failed check is not a device-removal event. Keep the last
                     // confirmed controls until a successful snapshot replaces them.
+                    root.indicatorBaselines = ({});
                     root.errorMessage = "Audio server unavailable.";
                     readRetry.restart();
                 }
@@ -307,6 +330,10 @@ Singleton {
         environment: ({LC_ALL: "C"})
         running: true
         onStarted: eventRefresh.start()
+        onRunningChanged: {
+            if (!running)
+                root.indicatorBaselines = ({});
+        }
         stdout: SplitParser {
             onRead: data => {
                 // Snapshot commands create client events of their own.

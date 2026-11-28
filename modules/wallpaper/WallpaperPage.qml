@@ -21,6 +21,13 @@ UI.ColumnLayout {
     readonly property var activeScreen: Theme.connectedScreens.find(screen => screen.name === activeMonitor) || null
     signal dismissed
     Keys.onEscapePressed: dismissed()
+    onVisibleChanged: {
+        if (!visible)
+            preview.close();
+    }
+    WallpaperPreview {
+        id: preview
+    }
 
     FolderDialog {
         id: folderPicker
@@ -137,6 +144,7 @@ UI.ColumnLayout {
         id: monitors
         Layout.fillWidth: true
         wallpaperMode: root.wallpaperMode
+        onPreviewRequested: (source, title, origin) => preview.show(source, title, origin)
     }
     UI.RowLayout {
         Layout.fillWidth: true
@@ -212,6 +220,20 @@ UI.ColumnLayout {
             enabled: Theme.ready && root.activeMonitor !== "" && thumbnail.status === Image.Ready
             Accessible.name: "Set " + fileName + " on " + root.activeMonitor + " for " + root.wallpaperMode
             onClicked: monitors.choose(root.activeMonitor, fileUrl)
+            Accessible.description: "Right-click to preview the full image."
+            ToolTip.visible: hovered
+            ToolTip.delay: 700
+            ToolTip.text: "Left-click to apply · Right-click to preview"
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: preview.show(tile.fileUrl, tile.fileName, tile)
+            }
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+                    preview.show(tile.fileUrl, tile.fileName, tile);
+                    event.accepted = true;
+                }
+            }
 
             contentItem: Column {
                 spacing: Design.space4
@@ -257,6 +279,7 @@ UI.ColumnLayout {
             wallpaperMode: root.wallpaperMode
             monitorSize: root.activeScreen ? Qt.size((root.activeScreen.width || 0) * (root.activeScreen.devicePixelRatio || 1), (root.activeScreen.height || 0) * (root.activeScreen.devicePixelRatio || 1)) : Qt.size(0, 0)
             onChosen: (monitorName, fileUrl) => monitors.choose(monitorName, fileUrl)
+            onPreviewRequested: (source, title, origin) => preview.show(source, title, origin)
         }
     }
 }

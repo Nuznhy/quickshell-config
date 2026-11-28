@@ -43,6 +43,7 @@ UI.ColumnLayout {
             })))
     property bool accountOpen: false
     signal chosen(string monitorName, string fileUrl)
+    signal previewRequested(url source, string title, Item origin)
     spacing: Design.space8
 
     function refresh(page) {
@@ -255,6 +256,22 @@ UI.ColumnLayout {
                 monitor: root.activeMonitor,
                 mode: root.wallpaperMode
             })
+
+            Accessible.description: "Right-click to preview the full image."
+            ToolTip.visible: hovered
+            ToolTip.delay: 700
+            ToolTip.text: "Left-click to download and apply · Right-click to preview"
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                enabled: !!tile.modelData.full
+                onTapped: root.previewRequested(tile.modelData.full, "Wallhaven · " + tile.modelData.id + " · " + tile.modelData.resolution, tile)
+            }
+            Keys.onPressed: event => {
+                if (tile.modelData.full && (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {
+                    root.previewRequested(tile.modelData.full, "Wallhaven · " + tile.modelData.id + " · " + tile.modelData.resolution, tile);
+                    event.accepted = true;
+                }
+            }
 
             contentItem: Column {
                 spacing: Design.space4

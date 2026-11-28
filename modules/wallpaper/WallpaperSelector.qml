@@ -12,6 +12,7 @@ UI.GridLayout {
     columnSpacing: Design.space12
     rowSpacing: Design.space12
     readonly property bool choosingWallpaper: picker.visible
+    signal previewRequested(url source, string title, Item origin)
     property string wallpaperMode: Theme.separateWallpapers ? Theme.mode : "shared"
     onWallpaperModeChanged: {
         // An image being decoded must never land in a newly selected mode.
@@ -163,6 +164,18 @@ UI.GridLayout {
                     enabled: Theme.ready
                     Accessible.name: "Choose wallpaper for " + card.modelData.name
                     onClicked: root.browse(card.modelData.name)
+                    Accessible.description: "Right-click to preview the current wallpaper."
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        enabled: card.source !== ""
+                        onTapped: root.previewRequested(card.source, card.modelData.name + " wallpaper", previewButton)
+                    }
+                    Keys.onPressed: event => {
+                        if (card.source && (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier)))) {
+                            root.previewRequested(card.source, card.modelData.name + " wallpaper", previewButton);
+                            event.accepted = true;
+                        }
+                    }
 
                     contentItem: Item {
                         clip: true
@@ -195,7 +208,7 @@ UI.GridLayout {
                             }
                             UI.Text {
                                 width: parent.width
-                                text: card.loading ? "Loading image…" : dropArea.containsDrag ? "Drop to set wallpaper" : preview.status === Image.Error ? "Choose another image" : "Drop an image or click to browse"
+                                text: card.loading ? "Loading image…" : dropArea.containsDrag ? "Drop to set wallpaper" : preview.status === Image.Error ? "Choose another image" : card.source ? "Click to browse · Right-click to preview" : "Drop an image or click to browse"
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.WordWrap
                                 color: Design.text

@@ -5,7 +5,7 @@ import qs.config
 
 UI.Slider {
     id: root
-    accentColor: muted ? Design.textMuted : Design.danger
+    accentColor: muted ? Design.textMuted : Design.accent
     required property real level
     property bool muted: false
     property int maximum: 150

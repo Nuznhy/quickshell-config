@@ -27,11 +27,53 @@ UI.ColumnLayout {
             role: "label"
             wrapMode: Text.WordWrap
         }
+        UI.TextField {
+            id: number
+            objectName: "appearance-number"
+            Layout.preferredWidth: 76
+            text: Math.round(root.value).toString()
+            horizontalAlignment: TextInput.AlignRight
+            selectByMouse: true
+            enabled: Theme.ready
+            validator: IntValidator {
+                bottom: Math.ceil(root.minimum)
+                top: Math.floor(root.maximum)
+            }
+            Accessible.name: root.label + " value"
+            function commit() {
+                if (!acceptableInput) {
+                    text = Math.round(root.value).toString();
+                    return;
+                }
+                const snapped = root.minimum + Math.round((Number(text) - root.minimum) / root.stepSize) * root.stepSize;
+                const next = Math.max(root.minimum, Math.min(root.maximum, snapped));
+                if (next !== root.value) {
+                    root.valueEdited(next);
+                    root.editingFinished();
+                }
+                text = Math.round(root.value).toString();
+            }
+            onEditingFinished: commit()
+            onActiveFocusChanged: {
+                if (!activeFocus)
+                    commit();
+            }
+            Keys.onEscapePressed: {
+                text = Math.round(root.value).toString();
+                focus = false;
+            }
+            Connections {
+                target: root
+                function onValueChanged() {
+                    if (!number.activeFocus)
+                        number.text = Math.round(root.value).toString();
+                }
+            }
+        }
         UI.Text {
-            text: Math.round(root.value) + root.suffix
-            color: Design.text
-            font.family: Design.fontFamily
-            role: "body"
+            text: root.suffix.trim()
+            color: Design.textSecondary
+            role: "caption"
         }
     }
     UI.Slider {

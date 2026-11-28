@@ -1,50 +1,41 @@
 import QtQuick
 import qs.components.ui as UI
 import Quickshell
-import Quickshell.Io
 import qs.config
 import qs.components.popup
 import qs.modules.power
+import qs.services.power
 
 DropdownWidget {
     id: root
     barWindow: root.QsWindow.window
-    popupWidth: 290
+    popupWidth: 390
     sizeToContent: true
     showStem: false
     stemAlignment: "right"
-    property string errorMessage: ""
+    Accessible.name: PowerActions.busy ? "Power action in progress" : PowerActions.errorMessage ? "Power action failed. Open for details." : "Power menu"
     UI.Icon {
         width: 30
         height: Settings.barHeight
         size: Theme.fontSize
-        text: ""
-        color: Design.barColor("danger")
+        name: PowerActions.errorMessage ? "warning" : "power"
+        color: Design.barColor(PowerActions.busy ? "accent" : "danger")
     }
     popupContent: PowerMenu {
         active: root.dropdownOpen
-        busy: action.running
-        errorMessage: root.errorMessage
-        onActionRequested: requested => {
-            if (action.running)
-                return;
-            root.errorMessage = "";
-            root.dropdownOpen = false;
-            action.command = ["python3", Quickshell.shellPath("scripts/power/power-action.py"), requested];
-            action.running = true;
-        }
+        maximumHeight: Math.max(180, (root.barWindow?.screen?.height || 800) - Settings.barHeight - 80)
+        busy: PowerActions.busy
+        currentAction: PowerActions.currentAction
+        failedAction: PowerActions.failedAction
+        errorMessage: PowerActions.errorMessage
+        onActionRequested: action => PowerActions.request(action)
+        onClearErrorRequested: PowerActions.clearError()
+        onDismissed: root.dropdownOpen = false
     }
-    Process {
-        id: action
-        stdout: StdioCollector {}
-        stderr: StdioCollector {
-            id: errors
-        }
-        onExited: code => {
-            if (code !== 0) {
-                root.errorMessage = errors.text.trim() || "Power action failed.";
-                root.dropdownOpen = true;
-            }
+    Connections {
+        target: PowerActions
+        function onCompleted(action) {
+            root.dropdownOpen = false;
         }
     }
 }

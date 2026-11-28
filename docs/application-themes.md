@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Configuration](configuration.md) · [Installation](installation.md)
 
-In Settings → Appearance → Application themes, enable the applications that
+In Settings → Application themes, enable the applications that
 should follow the shell palette. Integrations start disabled. Disable a target
 to restore its previous theme; use its status details for setup errors and retry.
 Changing the UI kit regenerates enabled targets using the palette with that

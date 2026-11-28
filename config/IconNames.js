@@ -2,6 +2,7 @@
 
 // Shared semantic names keep kit artwork independent of the shell's icon font.
 const glyphs = {
+    "clipboard": "󰅌",
     "settings": "󰒓",
     "equalizer": "",
     "appearance": "󰏘",
