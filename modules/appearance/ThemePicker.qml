@@ -96,7 +96,10 @@ UI.ColumnLayout {
         objectName: "typography"
         highlighted: root.highlightKey === "typography"
         title: "Text & icon"
-        description: "Choose a font, adjust the text size, and pick your settings button."
+        description: "Choose desktop and bar fonts, adjust text sizes, and pick your settings button."
+        SystemFontSettings {
+            Layout.fillWidth: true
+        }
         BarFontPicker {
             Layout.fillWidth: true
         }
@@ -114,7 +117,7 @@ UI.ColumnLayout {
             Layout.fillWidth: true
         }
         UI.Button {
-            text: "Reset text and icon"
+            text: "Reset bar text and icon"
             onClicked: Theme.resetSection("typography")
         }
     }

@@ -540,7 +540,7 @@ class ThemeTests(unittest.TestCase):
                 self.assertEqual(json.loads((self.config / path).read_text()), json.loads(text))
             else:
                 self.assertEqual((self.config / path).read_text(), text)
-        self.assertEqual(sum(cmd[:4] == ['spicetify', '-q', 'apply', '--no-restart'] for cmd in self.commands), 2)
+        self.assertEqual(sum(cmd == ['spicetify', 'apply', '--no-restart'] for cmd in self.commands), 2)
 
     def test_btop_reformatted_selection_syncs_and_restores(self):
         original = 'color_theme="noctalia"\nupdate_ms=1000\n'
@@ -600,6 +600,43 @@ class ThemeTests(unittest.TestCase):
         result = self.apply('spotify', False)
         self.assertEqual(self.status(result, 'spotify')['state'], 'off')
         self.assertIn('current_theme=old', (self.config / 'spicetify/config-xpui.ini').read_text())
+
+    def test_spotify_cli_reformatting_is_not_a_conflict(self):
+        path = self.put('spicetify/config-xpui.ini', '[Setting]\ncurrent_theme = old\ncolor_scheme = Before\n')
+        original = path.read_text()
+        self.apply('spotify')
+        path.write_text(re.sub(r'^(\w+)=', lambda m: m[1].ljust(24) + ' = ', path.read_text(), flags=re.MULTILINE))
+        self.assertEqual(self.status(self.apply('spotify', action='retry'), 'spotify')['state'], 'restart')
+        self.assertIn(['spicetify', 'apply', '--no-restart'], self.commands)
+        path.write_text(re.sub(r'^(\w+)=', r'\1  =  ', path.read_text(), flags=re.MULTILINE))
+        self.assertEqual(self.status(self.apply('spotify', False), 'spotify')['state'], 'off')
+        self.assertEqual(path.read_text(), original)
+
+    def test_spotify_real_edits_and_duplicates_remain_conflicts(self):
+        path = self.put('spicetify/config-xpui.ini', '[Setting]\ncurrent_theme=old\n')
+        self.apply('spotify')
+        for value in ['current_theme = another', 'current_theme = quickshell-config\ncurrent_theme = quickshell-config']:
+            path.write_text('[Setting]\n' + value + '\n')
+            self.assertEqual(self.status(self.apply('spotify', action='retry'), 'spotify')['state'], 'error')
+            self.assertIn(value, path.read_text())
+
+    def test_subprocess_error_retains_details_without_ansi(self):
+        completed = subprocess.CompletedProcess([], 1, '\x1b[31merror Failed to copy raw assets\x1b[0m\n', 'fatal permission denied')
+        with patch.object(module.subprocess, 'run', return_value=completed):
+            with self.assertRaisesRegex(RuntimeError, 'Failed to copy raw assets') as error:
+                module.Themes.run_command(['spicetify', 'apply'])
+        self.assertIn('permission denied', str(error.exception))
+        self.assertNotIn('\x1b', str(error.exception))
+
+    def test_qt_preserves_explicit_portal_backend(self):
+        path = self.put('hypr/config/env.lua', 'hl.env("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")\n')
+        result = self.status(self.apply('qt'), 'qt')
+        self.assertEqual(result['state'], 'restart')
+        self.assertIn('platform setting is preserved', result['message'])
+        self.assertIn('"xdgdesktopportal"', path.read_text())
+        self.assertFalse(any(r['id'].endswith(':QT_QPA_PLATFORMTHEME') for r in self.engine.state['journals']['qt']))
+        self.assertEqual(self.status(self.apply('qt', False), 'qt')['state'], 'off')
+        self.assertEqual(path.read_text(), 'hl.env("QT_QPA_PLATFORMTHEME", "xdgdesktopportal")\n')
 
     def test_disabled_target_does_not_run_hooks(self):
         self.apply('spotify', False)
@@ -934,6 +971,20 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(self.status(self.apply('nvim', False), 'nvim')['state'], 'error')
         self.assertEqual(colors.read_text(), '-- manual theme\n')
 
+    def test_nvim_equivalent_portable_loader_is_adopted(self):
+        init = self.put('nvim/init.lua', '-- config\n')
+        self.apply('nvim')
+        loader = self.config / 'nvim/quickshell-theme.lua'
+        records = self.engine.state['journals']['nvim']
+        record = next(r for r in records if r.get('path') == str(loader))
+        record['after'] = record['after'].replace("vim.fn.stdpath('config') .. '/colors/quickshell-config.lua'", json.dumps(str(self.config / 'nvim/colors/quickshell-config.lua')))
+        portable = 'local quickshell_theme = vim.fn.stdpath("config") .. "/quickshell-theme.lua"\nif vim.fn.filereadable(quickshell_theme) == 1 then dofile(quickshell_theme) end -- quickshell-nvim-colors\n'
+        init.write_text('-- config\n' + portable)
+        original_loader = loader.read_text()
+        self.assertEqual(self.status(self.apply('nvim', action='retry'), 'nvim')['state'], 'restart')
+        self.assertEqual(init.read_text(), '-- config\n' + portable)
+        self.assertEqual(loader.read_text(), original_loader)
+
     def test_nvim_native_palette_focus_reload_and_restore(self):
         init = self.put('nvim/init.lua', 'vim.o.number = true\nvim.cmd.colorscheme("before")\n')
         self.put('nvim/colors/before.lua', 'vim.g.colors_name = "before"\nvim.api.nvim_set_hl(0, "Normal", {fg="#abcdef"})\n')
@@ -967,7 +1018,7 @@ class ThemeTests(unittest.TestCase):
         """)
         env = dict(os.environ, QS_TEST_NVIM=str(init.parent), QS_TEST_COLORS=str(color_path),
                    QS_TEST_REPLACEMENT=str(replacement), QS_TEST_TEXT=palette['text'],
-                   XDG_STATE_HOME=str(self.home / 'nvim-state'), XDG_CACHE_HOME=str(self.home / 'cache'))
+                   XDG_CONFIG_HOME=str(self.config), XDG_STATE_HOME=str(self.home / 'nvim-state'), XDG_CACHE_HOME=str(self.home / 'cache'))
         result = subprocess.run(['nvim', '--headless', '--noplugin', '-n', '-i', 'NONE',
                                  '--cmd', 'lua vim.opt.rtp:prepend(vim.env.QS_TEST_NVIM)',
                                  '-u', str(init), '-l', str(check)], env=env, capture_output=True, text=True, timeout=15)

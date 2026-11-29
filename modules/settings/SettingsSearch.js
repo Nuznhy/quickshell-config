@@ -4,7 +4,7 @@
 var entries = [
     { title: "UI kit", page: 0, section: "kit", keywords: "design controls look style" },
     { title: "Colors and light / dark mode", page: 0, section: "colors", keywords: "palette theme wallpaper material" },
-    { title: "Text and settings icon", page: 0, section: "typography", keywords: "font size family glyph typography" },
+    { title: "Fonts, text and settings icon", page: 0, section: "typography", keywords: "font size family glyph typography desktop system monospace terminal editor" },
     { title: "Bar layout and hidden widgets", page: 1, tab: 0, keywords: "reorder move show hide reset undo" },
     { title: "Bar position and spacing", page: 1, tab: 1, section: "geometry", keywords: "top bottom left right margin padding edge opacity transparency rounding radius" },
     { title: "Widget styling", page: 1, tab: 1, section: "widget-style", keywords: "hover highlight animation duration strength active underline" },

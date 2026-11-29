@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix='qs-monitoring-') as directory:
     prepare_component_dirs(base)
     for name in ['config','services','components','scripts','modules/bar/widgets','runtime']:
         (base / name).mkdir(parents=True, exist_ok=True, mode=0o700)
-    for name in ['NotificationButton.qml','MonitoringSettings.qml','MonitoringGraph.qml','MonitoringCenter.qml']:
+    for name in ['MonitoringBarCell.qml','NotificationButton.qml','MonitoringSettings.qml','MonitoringGraph.qml','MonitoringCenter.qml']:
         shutil.copyfile(component_path(ROOT, name), component_path(base, name))
     widget_source = (ROOT / 'modules/bar/widgets/MonitoringWidget.qml').read_text()
     # qmltestrunner cannot load Quickshell's executable-only plugin; exercise

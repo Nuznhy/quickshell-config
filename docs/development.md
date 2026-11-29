@@ -71,6 +71,10 @@ python3 tests/runners/test-settings.py
 python3 tests/runners/test-design-system.py
 ```
 
+Font changes also use `python3 tests/runners/test-app-themes.py` for recovery
+tests and `python3 tests/runners/test-system-fonts.py` for the real worker with
+isolated desktop preferences.
+
 Run the [test runner](../tests/runners/) for each changed feature. Backend tests
 can also run directly, for example:
 

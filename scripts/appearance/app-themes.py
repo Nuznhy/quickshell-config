@@ -127,7 +127,9 @@ class Themes:
     def run_command(args):
         result = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
         if result.returncode:
-            raise RuntimeError((result.stderr or result.stdout or f'{args[0]} failed').strip()[-800:])
+            output = '\n'.join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
+            output = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', output)
+            raise RuntimeError((output or f'{args[0]} failed')[-800:])
         return result.stdout.strip()
 
     def save(self):
@@ -165,7 +167,7 @@ class Themes:
     def generated(self, path, content):
         current = read(path) if path.exists() else None
         record = self.record('file:' + str(path), path, kind='file', before=current, after=current)
-        if current not in journal_values(record):
+        if current not in journal_values(record) and current != content:
             raise RuntimeError(f'Manual edits preserved: {path}')
         with self.writing(record, current, content):
             if current != content:
@@ -174,6 +176,20 @@ class Themes:
     def matches_lines(self, record, current):
         if current in journal_values(record):
             return True
+        # Spicetify aligns assignment columns whenever its CLI saves the INI.
+        # Compare only our four known values; different values and duplicates
+        # remain conflicts, including during restore.
+        if self.current == 'spotify' and record['section'] == 'Setting':
+            key = record['id'].rsplit(':', 1)[-1]
+            if key in ('current_theme', 'color_scheme', 'inject_css', 'replace_colors'):
+                def ini_value(lines):
+                    if len(lines) != 1:
+                        return None
+                    match = re.fullmatch(r'\s*' + key + r'\s*=([^\r\n]*)\r?\n?', lines[0])
+                    return match[1].strip() if match else None
+
+                value = ini_value(current)
+                return value is not None and any(value == ini_value(lines) for lines in journal_values(record))
         # btop rewrites its config with spaces around '='. Compare the quoted
         # theme value, including for journals created before this fix. Keep
         # rejecting different themes and duplicate assignments.
@@ -200,7 +216,7 @@ class Themes:
         # the original restore snapshot and reject any unfamiliar edited line.
         known_imports = (reconcile_imports and identity == 'theme-import'
                          and all(any(line in saved for saved in journal_values(record)) for line in current))
-        if not self.matches_lines(record, current) and not known_imports:
+        if not self.matches_lines(record, current) and not known_imports and current != replacement:
             raise RuntimeError(f'Theme setting changed manually: {path} ({identity})')
         updated = edit_lines(text, pattern, replacement, section, prepend, in_place)
         if in_place:
@@ -344,6 +360,13 @@ class Themes:
             if self.which(version):
                 return version
         return None
+
+    def qt_portal_requested(self):
+        text = read(self.config / 'hypr/config/env.lua')
+        values = re.findall(r'''^\s*hl\.env\(["']QT_QPA_PLATFORMTHEME["']\s*,\s*["']([^"']+)["']\s*\)\s*(?:--.*)?$''', text, re.MULTILINE)
+        if values:
+            return values == ['xdgdesktopportal']
+        return os.environ.get('QT_QPA_PLATFORMTHEME') == 'xdgdesktopportal'
 
     def hyprland_config(self):
         for name in ('hyprland.lua', 'hyprland.conf'):
@@ -527,13 +550,16 @@ class Themes:
             path = self.config / 'hypr/config/env.lua'
             if path.exists():
                 for key, value in [('QT_STYLE_OVERRIDE', 'Fusion'), ('QT_QPA_PLATFORMTHEME', backend)]:
+                    if key == 'QT_QPA_PLATFORMTHEME' and self.qt_portal_requested():
+                        continue
                     self.lines(path, key, r'^\s*hl\.env\([\"\x27]' + key + r'[\"\x27]\s*,',
                                [f'hl.env("{key}", "{value}")\n'])
             else:
                 # Standard desktop-session setup for machines using environment.d.
                 path = self.config / 'environment.d/90-quickshell-theme.conf'
                 self.field(path, 'QT_STYLE_OVERRIDE', 'Fusion')
-                self.field(path, 'QT_QPA_PLATFORMTHEME', backend)
+                if not self.qt_portal_requested():
+                    self.field(path, 'QT_QPA_PLATFORMTHEME', backend)
 
     def apply(self, target, p, mode):
         c, d, name = self.config, self.data, fmt.NAME
@@ -603,10 +629,16 @@ class Themes:
                 raise ValueError('Unsupported characters in the Neovim config path.')
             self.generated(colors, fmt.nvim(p, mode))
             template = read(Path(__file__).with_name('nvim-theme-loader.lua'))
-            self.generated(loader, template.replace('__COLOR_PATH__', json.dumps(str(colors), ensure_ascii=False)))
+            self.generated(loader, template)
             quoted = json.dumps(str(loader), ensure_ascii=False)
+            replacement = [f'if vim.fn.filereadable({quoted}) == 1 then dofile({quoted}) end -- quickshell-nvim-colors\n']
+            # Preserve the portable loader convention used by dotfile setups.
+            portable_declaration = 'local quickshell_theme = vim.fn.stdpath("config") .. "/quickshell-theme.lua"'
+            portable_import = 'if vim.fn.filereadable(quickshell_theme) == 1 then dofile(quickshell_theme) end -- quickshell-nvim-colors\n'
+            if portable_declaration in read(init).splitlines() and portable_import in read(init).splitlines(keepends=True):
+                replacement = [portable_import]
             self.lines(init, 'theme-import', r'^.*-- quickshell-nvim-colors\s*$',
-                       [f'if vim.fn.filereadable({quoted}) == 1 then dofile({quoted}) end -- quickshell-nvim-colors\n'])
+                       replacement)
             return 'restart', 'Open Neovim once to activate. Later palette changes reload on focus or :QuickshellThemeReload. Disable and refocus to restore the previous colorscheme.'
         if target == 'p10k':
             path = self.p10k_config()
@@ -694,7 +726,10 @@ class Themes:
                         self.field(c / version / (version + '.conf'), 'style', 'Fusion', 'Appearance')
             self.session_setup(target)
             self.reload(target, remember=True)
-            return 'restart', 'Applied. Reopen Qt apps; log in again after the first setup.'
+            message = 'Applied. Reopen Qt apps; log in again after the first setup.'
+            if self.qt_portal_requested():
+                message += ' Your xdgdesktopportal platform setting is preserved; custom palette support depends on the app’s platform integration.'
+            return 'restart', message
         if target == 'rofi':
             self.generated(c / 'rofi' / (name + '.rasi'), fmt.rofi(p))
             # Import last so colors override the existing theme without resetting
@@ -784,7 +819,7 @@ class Themes:
         elif target == 'qt' and self.which('dbus-send'):
             self.run(['dbus-send', '--session', '/KGlobalSettings', 'org.kde.KGlobalSettings.notifyChange', 'int32:0', 'int32:0'])
         elif target == 'spotify':
-            self.run(['spicetify', '-q', 'apply', '--no-restart'])
+            self.run(['spicetify', 'apply', '--no-restart'])
         elif target == 'tmux':
             self.reload_tmux()
         elif target == 'herdr':

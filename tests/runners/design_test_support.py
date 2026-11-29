@@ -35,6 +35,14 @@ def install_design(target):
         end = source.rfind('}')
         source = source[:end] + '\n    property string mode: "dark"\n' + source[end:]
         theme.write_text(source)
+    if not re.search(r'property\s+string\s+systemFontFamily\s*:', source):
+        end = source.rfind('}')
+        source = source[:end] + '\n    property string systemFontFamily: ""\n' + source[end:]
+        theme.write_text(source)
+    if not re.search(r'property\s+int\s+systemFontSize\s*:', source):
+        end = source.rfind('}')
+        source = source[:end] + '\n    property int systemFontSize: 11\n' + source[end:]
+        theme.write_text(source)
     colors = dict(bg='#191724', surface='#1f1d2e', overlay='#26233a',
                   muted='#6e6a86', subtle='#908caa', text='#e0def4',
                   love='#eb6f92', gold='#f6c177', rose='#ebbcba', pine='#31748f',

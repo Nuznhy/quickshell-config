@@ -18,10 +18,23 @@ with tempfile.TemporaryDirectory(prefix='qs-settings-test-') as directory:
     for subdir in ['config', 'components', 'modules/settings', 'modules/bar/widgets', 'runtime']:
         (target / subdir).mkdir(parents=True, exist_ok=True, mode=0o700)
     for name in ['ControlSwitch.qml', 'NotificationButton.qml', 'WallpaperSelector.qml',
-                 'WallpaperPage.qml', 'WallpaperPreview.qml', 'WallhavenBrowser.qml', 'SettingsIcon.qml', 'SettingsIconEditor.qml', 'BarFontPicker.qml', 'WorkspaceSettingsPanel.qml']:
+                 'WallpaperPage.qml', 'WallpaperPreview.qml', 'WallhavenBrowser.qml', 'SettingsIcon.qml', 'SettingsIconEditor.qml', 'BarFontPicker.qml', 'FontPicker.qml', 'SystemFontSettings.qml', 'AppearanceSlider.qml', 'WorkspaceSettingsPanel.qml']:
         shutil.copyfile(component_path(root, name), component_path(target, name))
     # Offline Wallhaven service: records requests; tests emit downloads directly.
     prepare_service_dirs(target)
+    font_service_mock = '''pragma Singleton
+import QtQuick
+QtObject {
+    property bool busy: false
+    property bool pending: false
+    property string errorMessage: ""
+    function schedule() {}
+}
+'''
+    service_path(target, 'SystemFonts.qml').write_text(font_service_mock)
+    write_service_registry(target, 'singleton SystemFonts 1.0 SystemFonts.qml')
+    service_path(target, 'Liquidctl.qml').write_text('pragma Singleton\nimport QtQuick\nQtObject { property bool installed: false; function probe() {} }\n')
+    write_service_registry(target, 'singleton Liquidctl 1.0 Liquidctl.qml')
     service_path(target, 'Wallhaven.qml').write_text('''pragma Singleton
 import QtQuick
 QtObject {
@@ -75,12 +88,19 @@ QtObject {
     (target / 'config/Theme.qml').write_text('''pragma Singleton
 import QtQuick
 QtObject {
+    id: root
     property bool ready: true
     property string wallpaperFolder: ""
     function setWallpaperFolder(value) { wallpaperFolder = value; }
     readonly property string defaultSettingsIcon: "󰒓"
     property string settingsIcon: defaultSettingsIcon
     property string settingsIconSource: ""
+    property string systemFontFamily: ""
+    property int systemFontSize: 11
+    property string monospaceFontFamily: ""
+    property int monospaceFontSize: 11
+    SYSTEM_FONT_FUNCTION
+    function save() {}
     property int fontSize: 20
     readonly property string defaultBarFontFamily: "JetBrainsMono Nerd Font"
     property string barFontFamily: defaultBarFontFamily
@@ -109,7 +129,7 @@ QtObject {
     readonly property color love: "#eb6f92"
     readonly property string fontFamily: "sans-serif"
 }
-'''.replace('    WALLPAPER_FUNCTIONS', wallpaper_functions))
+'''.replace('    WALLPAPER_FUNCTIONS', wallpaper_functions).replace('    SYSTEM_FONT_FUNCTION', theme_source[theme_source.index('    function setSystemFont('):theme_source.index('    function setBarPosition(')]))
     (target / 'config/Settings.qml').write_text('''pragma Singleton
 import QtQuick
 QtObject { readonly property int barHeight: 42; readonly property int widgetSpacing: 12 }
@@ -228,6 +248,9 @@ ShellRoot {
     state_file.rmdir()
     for subdir in ['components', 'config', 'services', 'modules', 'scripts', 'kits']:
         shutil.copytree(root / subdir, target / subdir, dirs_exist_ok=True)
+    # Persistence/UI tests must not apply fonts to the host desktop. The real
+    # worker is exercised separately with isolated HOME and GSettings storage.
+    service_path(target, 'SystemFonts.qml').write_text(font_service_mock)
     (target / 'shell.qml').write_text('''import QtQuick
 import QtQuick.Window
 import Quickshell
@@ -286,6 +309,7 @@ ShellRoot {
         function status(): string {
             return JSON.stringify({visible: window.visible, opened: ShellSettings.opened, compact: window.compact,
                 ready: Theme.ready && BarLayout.ready && WorkspaceAppearance.ready, workspace: WorkspaceAppearance.state, disabled: BarLayout.state.disabled.length,
+                systemFont: [Theme.systemFontFamily, Theme.systemFontSize], monospaceFont: [Theme.monospaceFontFamily, Theme.monospaceFontSize],
                 font: Theme.barFontFamily, folder: Theme.wallpaperFolder, icon: Theme.settingsIcon, iconSource: Theme.settingsIconSource,
                 separateWallpapers: Theme.separateWallpapers, wallpapers: Theme.wallpapers,
                 lightWallpapers: Theme.lightWallpapers, darkWallpapers: Theme.darkWallpapers,
@@ -311,6 +335,9 @@ ShellRoot {
             Theme.setWidgetStyle("background", "instant");
             Theme.setWidgetStyle("duration", 420);
             Theme.setWidgetStyle("strength", 23);
+            Theme.setSystemFont("system", "Noto Sans", 13);
+            Theme.setSystemFont("monospace", "DejaVu Sans Mono", 14);
+            Theme.setSystemFont("system", "invalid,font", 11);
             Theme.setBarFontFamily("DejaVu Sans");
             Theme.setBarFontFamily("");
             Theme.setBarFontFamily(null);
@@ -414,7 +441,7 @@ ShellRoot {
                 time.sleep(.15)
             print('PASS: settings search destinations and responsive pages', flush=True)
             ipc('test', 'hideAll')
-            assert json.loads(ipc('test', 'status'))['disabled'] == 20
+            assert json.loads(ipc('test', 'status'))['disabled'] == 21
             ipc('settings', 'close')
             assert not json.loads(ipc('test', 'status'))['visible']
             assert ipc('test', 'monitoringPanels') == '0'
@@ -448,6 +475,8 @@ ShellRoot {
             assert preferences['workspace'] == dict(version=1, showIcons=False, iconStyle='nerd', separator='::', capsule=True)
             assert preferences['widgetStyle'] == dict(lines='off', background='instant', duration=420, strength=23)
             assert preferences['font'] == 'DejaVu Sans'
+            assert preferences['systemFont'] == ['Noto Sans', 13]
+            assert preferences['monospaceFont'] == ['DejaVu Sans Mono', 14]
             assert preferences['lockScreen']['background'] == 'color'
             assert preferences['lockScreen']['color'] == '#123abc'
             process.terminate()
@@ -465,7 +494,7 @@ ShellRoot {
                 if time.monotonic() >= deadline: raise AssertionError('Settings restart timed out')
                 time.sleep(.05)
             assert not restored['error'], restored
-            for key in ['widgetStyle', 'workspace', 'font', 'folder', 'icon', 'iconSource', 'separateWallpapers', 'wallpapers', 'lightWallpapers', 'darkWallpapers', 'lockScreen']:
+            for key in ['systemFont', 'monospaceFont', 'widgetStyle', 'workspace', 'font', 'folder', 'icon', 'iconSource', 'separateWallpapers', 'wallpapers', 'lightWallpapers', 'darkWallpapers', 'lockScreen']:
                 assert restored[key] == preferences[key], (key, restored, preferences)
             ipc('test', 'resetWidgetStyle')
             time.sleep(.4)

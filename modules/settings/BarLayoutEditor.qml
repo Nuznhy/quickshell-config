@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qs.config
 import qs.components.shared
+import qs.services.liquidctl
 
 FocusScope {
     id: root
@@ -13,7 +14,7 @@ FocusScope {
     property string hoveredId: ""
     readonly property var sectionNames: Theme.verticalBar ? ["Top", "Middle", "Bottom"] : ["Left", "Center", "Right"]
     readonly property var shownIds: ["start", "center", "end"].reduce((ids, section) => ids.concat(root.visibleIds(section)), [])
-    readonly property var hiddenIds: BarLayout.state.disabled
+    readonly property var hiddenIds: BarLayout.state.disabled.filter(id => root.available(id))
     readonly property string hiddenId: hiddenIds[hiddenPicker.currentIndex] || ""
     readonly property string selectedSection: ["start", "center", "end"].find(section => BarLayout.ids(section).includes(selectedId)) || ""
     readonly property int selectedIndex: selectedSection ? visibleIds(selectedSection).indexOf(selectedId) : -1
@@ -26,8 +27,14 @@ FocusScope {
     implicitWidth: 840
     implicitHeight: 520
     onVisibleChanged: {
+        if (visible)
+            Liquidctl.probe();
         if (!visible)
             cancelDrag();
+    }
+    Component.onCompleted: Liquidctl.probe()
+    function available(id) {
+        return id !== "liquidctl" || Liquidctl.installed;
     }
     Keys.onEscapePressed: event => {
         if (dragging) {
@@ -58,7 +65,7 @@ FocusScope {
         }
     }
     function visibleIds(section) {
-        return BarLayout.ids(section).filter(id => BarLayout.isEnabled(id));
+        return BarLayout.ids(section).filter(id => BarLayout.isEnabled(id) && root.available(id));
     }
     // Drag targets are visible boundaries; hidden widgets keep their saved slots.
     function moveVisible(id, section, index) {

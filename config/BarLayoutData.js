@@ -9,6 +9,7 @@ var widgets = [
     { id: "cpu", label: "CPU", section: "end", source: "widgets/Cpu.qml" },
     { id: "memory", label: "Memory", section: "end", source: "widgets/Memory.qml" },
     { id: "monitoring", label: "PC monitoring", section: "end", source: "widgets/MonitoringWidget.qml", settings: true, disabledByDefault: true },
+    { id: "liquidctl", label: "Water cooler", section: "end", source: "widgets/LiquidctlWidget.qml", disabledByDefault: true },
     { id: "network", label: "Network", section: "end", source: "../network/Network.qml" },
     { id: "bluetooth", label: "Bluetooth", section: "end", source: "widgets/BluetoothWidget.qml" },
     { id: "keyboard", label: "Keyboard", section: "end", source: "widgets/KeyboardLanguage.qml" },

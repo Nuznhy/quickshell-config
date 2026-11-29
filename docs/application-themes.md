@@ -32,6 +32,9 @@ vivid wallpaper option remains specific to Neovim.
 
 Applications may need reopening after a theme change. Toolkit integrations can
 adjust session theme settings; log out and back in after initial setup if needed.
+An explicit `xdgdesktopportal` Qt platform setting is preserved. Palette files
+are generated for the detected Qt backend; support for custom colors depends
+on the application's platform integration.
 The shell does not install applications, client modifications, or plugins.
 
 For tmux, install the bundled file as `~/.config/tmux/theme.conf` and source it
@@ -61,6 +64,17 @@ If an older backup cannot establish that position, the status identifies the
 backup for manual recovery.
 A failed target can be retried without blocking other applications. Avoid
 running multiple theme generators against the same application's configuration.
+Spicetify's INI spacing changes are accepted when managed values are unchanged;
+its command errors remain visible in status details. Neovim's loader resolves
+its colors through `stdpath('config')` so it remains portable with dotfiles.
+
+Inspect status or retry a target from a terminal:
+
+```sh
+quickshell ipc -p ~/.config/quickshell call appThemes status
+quickshell ipc -p ~/.config/quickshell call appThemes retry spotify
+quickshell ipc -p ~/.config/quickshell call appThemes refresh
+```
 
 Implementation: [AppTheming.qml](../services/appearance/AppTheming.qml),
 [app-themes.py](../scripts/appearance/app-themes.py), and

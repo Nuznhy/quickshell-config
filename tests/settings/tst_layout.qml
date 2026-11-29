@@ -8,8 +8,8 @@ TestCase {
         const value = ConfigScripts.BarLayoutData.defaults();
         compare(value.sections.start, ["workspaces", "tray", "media"]);
         compare(value.sections.center, ["clock"]);
-        compare(value.sections.end.length, 16);
-        compare(value.disabled, ["monitoring", "battery"]);
+        compare(value.sections.end.length, 17);
+        compare(value.disabled, ["monitoring", "liquidctl", "battery"]);
     }
     function test_normalize_repairs_ids() {
         const value = ConfigScripts.BarLayoutData.defaults();
@@ -62,10 +62,10 @@ TestCase {
         value = ConfigScripts.BarLayoutData.move(value, "clock", "start", 1);
         value = ConfigScripts.BarLayoutData.normalize(JSON.parse(JSON.stringify(value)));
         compare(value.sections.start[1], "clock");
-        compare(value.disabled, ["monitoring", "battery", "clock"]);
+        compare(value.disabled, ["monitoring", "liquidctl", "battery", "clock"]);
         value = ConfigScripts.BarLayoutData.setEnabled(value, "clock", true);
         compare(value.sections.start[1], "clock");
-        compare(value.disabled, ["monitoring", "battery"]);
+        compare(value.disabled, ["monitoring", "liquidctl", "battery"]);
     }
     function test_monitoring_added_without_changing_existing_widgets() {
         const old = ConfigScripts.BarLayoutData.defaults();
@@ -94,5 +94,14 @@ TestCase {
         compare(next.sections.end[next.sections.end.length - 1], "theme-mode");
         verify(!next.disabled.includes("theme-mode"));
         verify(ConfigScripts.BarLayoutData.setEnabled(next, "theme-mode", false).disabled.includes("theme-mode"));
+    }
+    function test_liquidctl_added_disabled() {
+        const old = ConfigScripts.BarLayoutData.defaults();
+        old.sections.end = old.sections.end.filter(id => id !== "liquidctl");
+        old.disabled = ["monitoring", "battery"];
+        const next = ConfigScripts.BarLayoutData.normalize(old);
+        compare(next.disabled, ["monitoring", "battery", "liquidctl"]);
+        compare(next.sections.end.slice(0, -1), old.sections.end);
+        verify(!ConfigScripts.BarLayoutData.setEnabled(next, "liquidctl", true).disabled.includes("liquidctl"));
     }
 }

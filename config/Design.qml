@@ -7,7 +7,8 @@ QtObject {
     property var previewPalette: null
     property string previewMode: ""
     readonly property var palette: UiKit.resolvePalette(previewPalette || Theme, previewMode || Theme.mode || "dark")
-    readonly property string fontFamily: UiKit.active.fontFamily || Theme.fontFamily
+    readonly property string fontFamily: (Theme.systemFontFamily || "") || UiKit.active.fontFamily || Theme.fontFamily
+    readonly property real fontScale: Theme.systemFontFamily ? Theme.systemFontSize / 11 : 1
     readonly property string iconFontFamily: "JetBrainsMono Nerd Font"
 
     readonly property int space2: UiKit.tokens.space2
@@ -23,12 +24,12 @@ QtObject {
     readonly property int sectionGap: UiKit.tokens.sectionGap
     readonly property int windowPadding: UiKit.tokens.windowPadding
 
-    readonly property int captionSize: UiKit.tokens.captionSize
-    readonly property int labelSize: UiKit.tokens.labelSize
-    readonly property int bodySize: UiKit.tokens.bodySize
-    readonly property int sectionHeadingSize: UiKit.tokens.sectionHeadingSize
-    readonly property int panelHeadingSize: UiKit.tokens.panelHeadingSize
-    readonly property int pageHeadingSize: UiKit.tokens.pageHeadingSize
+    readonly property int captionSize: Math.round(UiKit.tokens.captionSize * fontScale)
+    readonly property int labelSize: Math.round(UiKit.tokens.labelSize * fontScale)
+    readonly property int bodySize: Math.round(UiKit.tokens.bodySize * fontScale)
+    readonly property int sectionHeadingSize: Math.round(UiKit.tokens.sectionHeadingSize * fontScale)
+    readonly property int panelHeadingSize: Math.round(UiKit.tokens.panelHeadingSize * fontScale)
+    readonly property int pageHeadingSize: Math.round(UiKit.tokens.pageHeadingSize * fontScale)
     readonly property real bodyLineHeight: UiKit.tokens.bodyLineHeight
     readonly property real headingLineHeight: UiKit.tokens.headingLineHeight
     readonly property int iconSmall: UiKit.tokens.iconSmall
@@ -43,9 +44,9 @@ QtObject {
     readonly property int radiusCard: UiKit.tokens.radiusCard
     readonly property int borderWidth: UiKit.tokens.borderWidth
     readonly property int focusWidth: UiKit.tokens.focusWidth
-    readonly property int controlHeight: UiKit.tokens.controlHeight
-    readonly property int compactHeight: UiKit.tokens.compactHeight
-    readonly property int selectorHeight: UiKit.tokens.selectorHeight
+    readonly property int controlHeight: Math.round(UiKit.tokens.controlHeight * Math.max(1, fontScale))
+    readonly property int compactHeight: Math.round(UiKit.tokens.compactHeight * Math.max(1, fontScale))
+    readonly property int selectorHeight: Math.round(UiKit.tokens.selectorHeight * Math.max(1, fontScale))
     readonly property int switchWidth: UiKit.tokens.switchWidth
     readonly property int switchHeight: UiKit.tokens.switchHeight
     readonly property int switchThumb: UiKit.tokens.switchThumb

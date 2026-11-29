@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import qs.modules.settings
+import qs.services.liquidctl
 import qs.config
 
 Item {
@@ -22,6 +23,7 @@ Item {
         function init() {
             editor.cancelDrag();
             BarLayout.reset();
+            Liquidctl.installed = false;
             Theme.verticalBar = false;
             wait(40);
         }
@@ -36,6 +38,19 @@ Item {
             compare(editor.destination, section);
             mouseRelease(handle, to.x, to.y);
             wait(40);
+        }
+        function test_liquidctl_availability_preserves_layout() {
+            verify(!editor.hiddenIds.includes("liquidctl"));
+            Liquidctl.installed = true;
+            verify(editor.hiddenIds.includes("liquidctl"));
+            BarLayout.setEnabled("liquidctl", true);
+            verify(editor.visibleIds("end").includes("liquidctl"));
+            const saved = JSON.stringify(BarLayout.state);
+            Liquidctl.installed = false;
+            verify(!editor.visibleIds("end").includes("liquidctl"));
+            compare(JSON.stringify(BarLayout.state), saved);
+            Liquidctl.installed = true;
+            verify(editor.visibleIds("end").includes("liquidctl"));
         }
         function test_switch_preserves_slot() {
             mouseClick(control("toggle-clock"));

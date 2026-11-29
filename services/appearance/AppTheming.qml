@@ -37,7 +37,7 @@ Singleton {
         if (root.ready)
             hyprlandDebounce.restart();
     }
-    readonly property bool busy: worker.running
+    property bool busy: false
     readonly property string helper: Quickshell.shellPath("scripts/appearance/app-themes.py")
 
     function applicationPalette(base) {
@@ -110,9 +110,25 @@ Singleton {
             hyprlandAppearance: root.hyprlandAppearance
         });
         errorMessage = "";
+        busy = true;
         worker.running = true;
     }
     Component.onCompleted: refresh()
+    IpcHandler {
+        target: "appThemes"
+        function status(): string {
+            return JSON.stringify({busy: root.busy, error: root.errorMessage, targets: root.targets});
+        }
+        function refresh(): void {
+            root.refresh();
+        }
+        function retry(id: string): bool {
+            if (!root.targets.some(target => target.id === id))
+                return false;
+            root.retry(id);
+            return true;
+        }
+    }
     Connections {
         target: Theme
         function onReadyChanged() {
@@ -178,6 +194,7 @@ Singleton {
         }
         onExited: code => {
             stdinEnabled = true;
+            root.busy = false;
             if (code !== 0 && !root.errorMessage)
                 root.errorMessage = errors.text.trim() || "Application theming failed.";
             // A broken recovery file must not cause an endless startup retry.

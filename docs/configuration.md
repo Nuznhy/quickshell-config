@@ -12,7 +12,7 @@ The same IPC target accepts `close` and `toggle`.
 
 ## Settings
 
-- **Appearance:** choose a UI kit, palette, light/dark mode, font, and settings icon.
+- **Appearance:** choose a UI kit, palette, light/dark mode, [fonts](#fonts), and settings icon.
 - **Bar & widgets:** arrange visible widgets by dragging or using Earlier, Later,
   and Move to. Hidden widgets retain their saved positions. Click the cog for
   feature settings; use Style & displays for geometry, hover effects, and monitors.
@@ -45,6 +45,50 @@ The quick settings panel includes Night Shift, theme mode, DND, and system
 information. Hardware features depend on the device and its drivers. Battery
 charge limits and firmware power profiles may require polkit authorization;
 limits can reset after reboot.
+
+## Fonts
+
+Appearance → Text & icon has independent desktop UI, monospace, and bar fonts.
+Desktop and monospace sizes use points; bar text uses pixels. Search the font
+pickers to select an installed family. No desktop fonts are changed until selected.
+
+The desktop choice updates shell menus and settings, GTK 3/4, GNOME desktop
+preferences, KDE/Qt font preferences, and Fontconfig's `sans-serif` default.
+An explicit desktop choice takes precedence over the UI kit's font. Monospace
+updates the desktop/Qt fixed font, Fontconfig's `monospace` default, and existing
+Ghostty and Foot configs. Terminal editors inherit their terminal's font;
+applications with explicit font overrides need their own settings changed.
+The bar font and icon glyphs remain independent.
+
+These are per-user defaults. The Qt platform/portal selection is preserved;
+Qt app support depends on its platform integration. Reopen apps after changes.
+Each desktop/monospace **Reset** restores values saved before the first change,
+preserving unrelated settings and reporting conflicts with manual font edits.
+Font recovery shares the application-theme journal and lock, so font changes
+work independently of color-theme opt-ins.
+
+## Water cooler
+
+With `liquidctl` installed, enable **Water cooler** under Settings → Bar & widgets
+→ Hidden widgets. It is disabled by default; removing liquidctl hides it while
+preserving its saved position. The bar shows liquid temperature with the same
+bottom level indicator as PC monitoring. Open the popup
+to select a device and see its reported sensors. Readings refresh every five
+seconds while the widget is enabled, without interrupting edits or rebuilding
+the panel. Refresh also discovers connected devices. The chart at the bottom
+shows ten minutes of temperature history for the selected device, with gaps
+when readings are unavailable. Switching devices starts a new history.
+
+Manual controls support Kraken X3 pumps, Kraken Z3 pump/fan channels, and Kraken
+2023 standard pump/fan channels. Other liquidctl devices provide read-only status.
+Set a requested percentage, then click **Apply** for that channel. Pump duty is
+20–100%; fan duty is 0–100%. Reported duty remains visible separately.
+Applying a fixed duty replaces that channel's current cooling profile.
+
+Device selection lasts for the shell session. Speeds are never saved or reapplied
+on startup/reconnect, and opening the popup does not change cooling settings.
+Disconnected devices remain selected until reconnected or explicitly changed;
+errors clear stale readings and disable controls. See [device access setup](installation.md#session-setup).
 
 ## Volume and brightness indicators
 
@@ -113,6 +157,10 @@ only in a request header. Switching accounts clears the previous collection
 selection. Clear both fields and save to remove the account.
 
 ## Calendar
+
+The clock reserves a fixed width for the time and date, adapting to the bar font,
+text size, and orientation without moving neighboring widgets as digits change.
+The date has its own fixed position beside the time.
 
 Install the [optional calendar packages](installation.md#arch-linux-packages).
 In Settings → Bar & widgets → Clock, click the cog to save a private HTTPS iCalendar

@@ -31,6 +31,7 @@ Install the packages for the features you use:
 | Lock and sleep | `hyprlock`, `hypridle` |
 | Battery limits and power profiles | `polkit` and a session authentication agent; supported hardware |
 | System information and updates | `pciutils`, `pacman-contrib` |
+| Water cooler | `liquidctl` |
 | Monitoring | `btop` and a terminal; NVIDIA metrics also use the installed driver's `nvidia-smi` |
 | Wallpaper color extraction | `imagemagick` |
 | Calendar feed | `gnome-keyring`, `libsecret`, `python-gobject`, `python-icalendar`, `python-recurring-ical-events` |
@@ -84,5 +85,10 @@ For clipboard collection, replace existing `wl-paste … --watch cliphist store`
 autostart commands with the [pause-aware collectors](../integrations/hyprland/clipboard.lua).
 Run each collector once per session; the popup does not start additional collectors.
 Existing `wl-clip-persist` setup can remain. See [clipboard behavior](configuration.md#clipboard-history).
+
+For the water cooler widget, verify `liquidctl list` and `liquidctl status` work
+as your normal user. Install the package’s udev rules if device access is denied;
+reconnect the device or restart the session after updating permissions. The shell
+does not request root access or initialize devices automatically.
 
 Next: [configure the shell](configuration.md).

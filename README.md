@@ -7,6 +7,7 @@ for each screen, shared desktop services, and selectable light and dark themes.
 
 - Configurable widget layout, horizontal and vertical bars, and workspace previews.
 - Audio, network (including connection IP addresses and DNS servers), Bluetooth, brightness, media, battery, and system monitoring.
+- Optional liquidctl water cooler monitoring and manual Kraken pump/fan controls.
 - Clipboard history with full-text search, image previews, persistent pins, and pause.
 - Notifications with history and Do Not Disturb, plus an optional calendar feed.
 - Per-monitor wallpapers, wallpaper-derived colors, UI kits, and application themes.

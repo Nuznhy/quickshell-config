@@ -12,6 +12,7 @@ import qs.services.wallpaper
 ShellRoot {
     Component.onCompleted: {
         AppTheming.refresh();
+        SystemFonts.schedule();
         WallpaperTheme.initialize();
     }
     SettingsWindow {}

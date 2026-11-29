@@ -1,2 +1,3 @@
 module qs.services.appearance
 singleton AppTheming 1.0 AppTheming.qml
+singleton SystemFonts 1.0 SystemFonts.qml

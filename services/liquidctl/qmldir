@@ -1,0 +1,2 @@
+module qs.services.liquidctl
+singleton Liquidctl 1.0 Liquidctl.qml

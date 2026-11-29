@@ -1,4 +1,6 @@
 module qs.components.shared
+FontPicker 1.0 FontPicker.qml
+MonitoringBarCell 1.0 MonitoringBarCell.qml
 AppearanceSlider 1.0 AppearanceSlider.qml
 BarHoverIndicator 1.0 BarHoverIndicator.qml
 ControlSwitch 1.0 ControlSwitch.qml

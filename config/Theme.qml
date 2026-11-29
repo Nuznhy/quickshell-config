@@ -38,6 +38,10 @@ Singleton {
     property int fontSize: 20
     readonly property string defaultBarFontFamily: "JetBrainsMono Nerd Font"
     property string barFontFamily: defaultBarFontFamily
+    property string systemFontFamily: ""
+    property int systemFontSize: 11
+    property string monospaceFontFamily: ""
+    property int monospaceFontSize: 11
     property string barPosition: "top"
     readonly property bool verticalBar: barPosition === "left" || barPosition === "right"
     readonly property int sideBarWidth: Math.max(64, Math.ceil(fontSize * 2.5) + 16)
@@ -203,6 +207,10 @@ Singleton {
             disabledBarScreens: disabledBarScreens,
             fontSize: fontSize,
             barFontFamily: barFontFamily,
+            systemFontFamily: systemFontFamily,
+            systemFontSize: systemFontSize,
+            monospaceFontFamily: monospaceFontFamily,
+            monospaceFontSize: monospaceFontSize,
             barPosition: barPosition,
             wallpapers: wallpapers,
             wallpaperFolder: wallpaperFolder,
@@ -331,6 +339,14 @@ Singleton {
         appearanceSaveTimer.restart();
     }
 
+    function setSystemFont(kind, family, size) {
+        if (!ready || !["system", "monospace"].includes(kind) || typeof family !== "string" || family.length > 200 || /[,\x00-\x1f\x7f]/.test(family) || !Number.isFinite(size))
+            return;
+        root[kind + "FontFamily"] = family.trim();
+        root[kind + "FontSize"] = Math.round(Math.max(8, Math.min(24, size)));
+        appearanceSaveTimer.restart();
+    }
+
     function setBarPosition(value) {
         if (!ready || !["top", "left", "bottom", "right"].includes(value))
             return;
@@ -428,6 +444,12 @@ Singleton {
                 root.mode = saved.mode === "light" ? "light" : "dark";
                 root.fontSize = typeof saved.fontSize === "number" && Number.isFinite(saved.fontSize) ? Math.round(Math.max(12, Math.min(28, saved.fontSize))) : 20;
                 root.barFontFamily = typeof saved.barFontFamily === "string" && saved.barFontFamily.trim() && saved.barFontFamily.length <= 200 ? saved.barFontFamily.trim() : root.defaultBarFontFamily;
+                for (const kind of ["system", "monospace"]) {
+                    const family = saved[kind + "FontFamily"];
+                    const size = saved[kind + "FontSize"];
+                    root[kind + "FontFamily"] = typeof family === "string" && family.length <= 200 && !/[,\x00-\x1f\x7f]/.test(family) ? family.trim() : "";
+                    root[kind + "FontSize"] = Number.isFinite(size) ? Math.round(Math.max(8, Math.min(24, size))) : 11;
+                }
                 root.barPosition = ["top", "left", "bottom", "right"].includes(saved.barPosition) ? saved.barPosition : "top";
                 root.barOpacity = typeof saved.barOpacity === "number" && Number.isFinite(saved.barOpacity) ? Math.max(0.2, Math.min(1, saved.barOpacity)) : 1;
                 root.barTopMargin = root.geometryValue(saved.barTopMargin, 40);

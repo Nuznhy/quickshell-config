@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Quickshell
 import qs.config
 import qs.services.monitoring
+import qs.components.shared
 import qs.components.popup
 import qs.modules.monitoring
 
@@ -31,7 +32,7 @@ DropdownWidget {
         anchors.verticalCenter: parent.verticalCenter
         Repeater {
             model: JSON.parse(root.entryIds)
-            delegate: Item {
+            delegate: MonitoringBarCell {
                 id: cell
                 required property string modelData
                 readonly property var metric: SystemStats.metric(modelData) || ({
@@ -42,53 +43,14 @@ DropdownWidget {
                     })
                 objectName: "monitoring-cell-" + modelData
                 Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
-                readonly property bool longMode: Monitoring.mode(modelData) === "long"
-                implicitWidth: Theme.verticalBar ? Math.max(26, longMode ? 48 : 26) : longMode ? Math.max(74, labelMetrics.advanceWidth + 26) : 38
-                implicitHeight: Theme.verticalBar ? (longMode ? Math.max(62, Theme.fontSize + 44) : Math.max(36, Theme.fontSize + 10)) : Settings.barHeight
-                TextMetrics {
-                    id: labelMetrics
-                    font.family: Theme.barFontFamily
-                    font.pixelSize: Theme.fontSize
-                    text: cell.metric.unit === "B" ? ((cell.metric.total || 0) / 1073741824).toFixed(1).replace(/[0-9]/g, "8") + "/" + ((cell.metric.total || 0) / 1073741824).toFixed(1).replace(/[0-9]/g, "8") + " GiB" : cell.metric.unit === "W" ? "888.8 W" : "100 °C"
-                }
-                UI.Icon {
-                    x: Theme.verticalBar ? (parent.width - width) / 2 : 0
-                    y: Theme.verticalBar ? 0 : (parent.height - height) / 2 - 3
-                    text: SystemStats.icon(cell.metric)
-                    color: Design.barColor("text")
-                    size: Theme.fontSize
-                }
-                UI.Text {
-                    role: "bar"
-                    visible: cell.longMode
-                    x: Theme.verticalBar ? 0 : 24
-                    y: Theme.verticalBar ? Math.max(23, Theme.fontSize + 5) : (parent.height - height) / 2 - 3
-                    width: Theme.verticalBar ? parent.width : parent.width - 24
-                    text: Theme.verticalBar && cell.metric.unit === "B" && cell.metric.available ? (cell.metric.value / 1073741824).toFixed(1) + "G\n/" + (cell.metric.total / 1073741824).toFixed(1) + "G" : SystemStats.format(cell.metric)
-                    horizontalAlignment: Theme.verticalBar ? Text.AlignHCenter : Text.AlignLeft
-                    color: cell.metric.available ? Design.barColor("text") : Design.barColor("textSecondary")
-                    font.family: Theme.barFontFamily
-                    font.pixelSize: Theme.verticalBar ? Math.min(12, Theme.fontSize) : Theme.fontSize
-                }
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: Theme.verticalBar ? 0 : 4
-                    width: parent.width
-                    height: 3
-                    radius: Design.radiusSmall
-                    color: Design.barColor("border")
-                    Rectangle {
-                        width: parent.width * (cell.metric.available ? Math.max(0, Math.min(1, cell.metric.value / SystemStats.maximum(cell.metric))) : 0)
-                        height: parent.height
-                        radius: parent.radius
-                        color: Design.barColor("accent")
-                        Behavior on width {
-                            NumberAnimation {
-                                duration: 180
-                            }
-                        }
-                    }
-                }
+                longMode: Monitoring.mode(modelData) === "long"
+                icon: SystemStats.icon(metric)
+                text: SystemStats.format(metric)
+                verticalText: metric.unit === "B" && metric.available ? (metric.value / 1073741824).toFixed(1) + "G\n/" + (metric.total / 1073741824).toFixed(1) + "G" : text
+                widthText: metric.unit === "B" ? ((metric.total || 0) / 1073741824).toFixed(1).replace(/[0-9]/g, "8") + "/" + ((metric.total || 0) / 1073741824).toFixed(1).replace(/[0-9]/g, "8") + " GiB" : metric.unit === "W" ? "888.8 W" : "100 °C"
+                available: !!metric.available
+                value: metric.value || 0
+                maximum: SystemStats.maximum(metric)
                 Accessible.name: cell.metric.label
                 Accessible.description: cell.metric.available ? SystemStats.format(cell.metric) : cell.metric.reason
             }
