@@ -52,9 +52,10 @@ QtObject {
     readonly property int switchThumb: UiKit.tokens.switchThumb
     readonly property int sliderTrack: UiKit.tokens.sliderTrack
     readonly property int sliderThumb: UiKit.tokens.sliderThumb
-    readonly property int durationFast: UiKit.tokens.durationFast
-    readonly property int durationNormal: UiKit.tokens.durationNormal
-    readonly property int durationSlow: UiKit.tokens.durationSlow
+    readonly property bool reducedMotion: Theme.reducedMotion
+    readonly property int durationFast: motionDuration(UiKit.tokens.durationFast)
+    readonly property int durationNormal: motionDuration(UiKit.tokens.durationNormal)
+    readonly property int durationSlow: motionDuration(UiKit.tokens.durationSlow)
     readonly property real disabledOpacity: UiKit.tokens.disabledOpacity
 
     readonly property color background: palette.bg
@@ -72,6 +73,10 @@ QtObject {
     readonly property color warning: palette.gold || palette.love
     readonly property color success: palette.foam || palette.iris
     readonly property color info: palette.pine || palette.iris
+
+    function motionDuration(milliseconds) {
+        return reducedMotion ? 0 : milliseconds;
+    }
 
     function barColor(role) {
         const overrides = UiKit.active.barPalette;

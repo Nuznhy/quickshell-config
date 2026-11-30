@@ -24,7 +24,7 @@ Grid {
     move: Transition {
         NumberAnimation {
             properties: "x,y"
-            duration: 220
+            duration: Design.motionDuration(220)
             easing.type: Easing.OutCubic
         }
     }
@@ -94,28 +94,28 @@ Grid {
 
             Behavior on opacity {
                 NumberAnimation {
-                    duration: 160
+                    duration: Design.motionDuration(160)
                 }
             }
             Behavior on scale {
                 NumberAnimation {
-                    duration: appIcon.present ? 200 : 160
+                    duration: Design.motionDuration(appIcon.present ? 200 : 160)
                     easing.type: appIcon.present ? Easing.OutBack : Easing.InCubic
                 }
             }
             Timer {
-                interval: 180
+                interval: Design.motionDuration(180)
                 running: !appIcon.present
                 onTriggered: root.removeIcon(appIcon.windowAddress)
             }
             width: Theme.fontSize - 1
             height: width
-            property real iconScale: iconMouse.containsMouse ? 1.25 : 1
+            property real iconScale: !Design.reducedMotion && iconMouse.containsMouse ? 1.25 : 1
             readonly property bool needsAttention: Workspaces.needsAttention(modelData.appId, modelData.addresses)
 
             Behavior on iconScale {
                 NumberAnimation {
-                    duration: 120
+                    duration: Design.motionDuration(120)
                     easing.type: Easing.OutCubic
                 }
             }

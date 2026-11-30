@@ -25,6 +25,32 @@ def calendar(*events, extra=''):
 
 
 class SecurityTests(unittest.TestCase):
+    def test_named_feeds_have_separate_keyring_slots(self):
+        secret = Mock(COLLECTION_DEFAULT='default')
+        with patch.object(feed, 'secret_api', return_value=(secret, 'schema')):
+            feed.keyring('store', PRIVATE_URL, slot='work')
+            self.assertEqual(secret.password_store_sync.call_args.args[1]['slot'], 'work')
+            feed.keyring('forget', slot='work')
+            self.assertEqual(secret.password_clear_sync.call_args.args[1]['slot'], 'work')
+            with self.assertRaises(feed.FeedError):
+                feed.keyring('forget', slot='../default')
+
+    def test_multiple_feeds_keep_successful_results_on_partial_failure(self):
+        def read(start, end, slot):
+            if slot == 'broken':
+                return {'events': [], 'error': 'Keyring unavailable.'}
+            return {'events': [{'id': 'event', 'title': 'Meeting', 'allDay': False, 'start': 1, 'end': 2}], 'error': ''}
+        with patch.object(feed, 'snapshot', side_effect=read):
+            result = feed.snapshots('2026-10-01', '2026-10-15', [{'id': 'work', 'name': 'Work'}, {'id': 'broken', 'name': 'Other'}])
+            self.assertEqual(result['events'][0]['sourceId'], 'work')
+            self.assertEqual(result['events'][0]['calendar'], 'Work')
+            self.assertEqual(result['errors'][0]['id'], 'broken')
+            self.assertIn('Other', result['error'])
+        with patch.object(feed, 'snapshot') as read:
+            for sources in [None, [{'id': '../bad'}], [{'id': 'same'}, {'id': 'same'}], [{'id': str(index)} for index in range(9)]]:
+                self.assertTrue(feed.snapshots('2026-10-01', '2026-10-15', sources)['error'])
+            read.assert_not_called()
+
     def test_ui_keyring_requests_use_private_input_and_redacted_responses(self):
         with patch.object(feed, 'keyring') as keyring:
             result = feed.manage(io.StringIO(json.dumps({'action': 'store', 'url': PRIVATE_URL})))
@@ -153,6 +179,39 @@ class SecurityTests(unittest.TestCase):
 @unittest.skipUnless(importlib.util.find_spec('icalendar') and importlib.util.find_spec('recurring_ical_events'),
                      'Install optional iCalendar parser packages')
 class ParserTests(unittest.TestCase):
+    def test_occurrence_identity_matches_equivalent_timezones(self):
+        utc = self.parse(calendar(
+            'UID:shared\r\nDTSTART:20261010T090000Z\r\nDTEND:20261010T100000Z\r\nRRULE:FREQ=DAILY;COUNT=2',
+            'UID:shared\r\nRECURRENCE-ID:20261011T090000Z\r\nDTSTART:20261011T150000Z\r\nDTEND:20261011T160000Z'))['events']
+        kyiv = self.parse(calendar(
+            'UID:shared\r\nDTSTART;TZID=Europe/Kyiv:20261010T120000\r\nDTEND;TZID=Europe/Kyiv:20261010T130000\r\nRRULE:FREQ=DAILY;COUNT=2',
+            'UID:shared\r\nRECURRENCE-ID;TZID=Europe/Kyiv:20261011T120000\r\nDTSTART;TZID=Europe/Kyiv:20261011T180000\r\nDTEND;TZID=Europe/Kyiv:20261011T190000'))['events']
+        self.assertEqual(len(utc), 2)
+        self.assertEqual([event['start'] for event in utc], [event['start'] for event in kyiv])
+        self.assertEqual([event['id'] for event in utc], [event['id'] for event in kyiv])
+        self.assertNotEqual(utc[0]['id'], utc[1]['id'])
+        # These are the same keys CalendarData.reminderKey uses across feeds.
+        self.assertEqual(len({(event['id'], event['start']) for event in utc + kyiv}), 2)
+
+    def test_occurrence_identity_normalizes_start_without_recurrence_id(self):
+        from icalendar import Event
+        def record(properties):
+            component = Event.from_ical('BEGIN:VEVENT\r\nUID:shared\r\n' + properties + '\r\nEND:VEVENT\r\n')
+            return feed.event_record(component, 'Calendar')
+        utc = record('DTSTART:20261010T090000Z\r\nDTEND:20261010T100000Z')
+        kyiv = record('DTSTART;TZID=Europe/Kyiv:20261010T120000\r\nDTEND;TZID=Europe/Kyiv:20261010T130000')
+        self.assertEqual(utc['start'], kyiv['start'])
+        self.assertEqual(utc['id'], kyiv['id'])
+
+    def test_occurrence_identity_location_and_free_events(self):
+        data = calendar('UID:meeting\r\nDTSTART:20261010T090000Z\r\nDTEND:20261010T100000Z\r\nRRULE:FREQ=DAILY;COUNT=2\r\nSUMMARY:Sync\r\nLOCATION:Room 2\r\nTRANSP:TRANSPARENT')
+        first = self.parse(data)['events']
+        again = self.parse(data.replace(b'SUMMARY:Sync', b'SUMMARY:Renamed'))['events']
+        self.assertEqual([event['id'] for event in first], [event['id'] for event in again])
+        self.assertNotEqual(first[0]['id'], first[1]['id'])
+        self.assertEqual(first[0]['location'], 'Room 2')
+        self.assertTrue(first[0]['free'])
+
     def setUp(self):
         self.env = patch.dict(os.environ, TZ='UTC')
         self.env.start()

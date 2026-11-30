@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests/runners'))
-from design_test_support import prepare_service_dirs, write_service_registry, prepare_component_dirs, install_design
+from design_test_support import prepare_service_dirs, write_service_registry, prepare_component_dirs, install_design, qml_import_path
 
 
 class RuntimeTests(unittest.TestCase):
@@ -21,12 +21,16 @@ class RuntimeTests(unittest.TestCase):
             for folder in ['services', 'components', 'config', 'scripts', 'runtime']:
                 (base / folder).mkdir(parents=True, exist_ok=True, mode=0o700)
             for name in ['services/calendar/CalendarEvents.qml', 'services/calendar/CalendarFeed.qml',
+                         'services/calendar/CalendarAgenda.qml', 'services/calendar/CalendarData.js',
                          'modules/calendar/CalendarPanel.qml', 'modules/calendar/CalendarSettingsPanel.qml']:
                 shutil.copyfile(ROOT / name, base / name)
             write_service_registry(base, 'singleton CalendarFeed 1.0 CalendarFeed.qml\nCalendarEvents 1.0 CalendarEvents.qml\n')
             (base / 'config/qmldir').write_text('singleton Theme 1.0 Theme.qml\n')
             (base / 'config/Theme.qml').write_text('pragma Singleton\nimport QtQuick\nQtObject { property string fontFamily: "sans-serif" }\n')
             install_design(base)
+            shutil.copyfile(ROOT / 'components/shared/SettingsSection.qml', base / 'components/shared/SettingsSection.qml')
+            (base / 'services/notifications/Notifications.qml').write_text('pragma Singleton\nimport QtQuick\nQtObject { property bool ready: true; function postLocal(id, app, title, body, desktop, icon) { return true; } }\n')
+            qml_import_path(base)
             (base / 'scripts/calendar/ical-calendar.py').write_text('''import json, sys, time
 time.sleep(0.3)
 if sys.argv[1] == 'manage':

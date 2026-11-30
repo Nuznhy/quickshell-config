@@ -13,14 +13,29 @@ The same IPC target accepts `close` and `toggle`.
 ## Settings
 
 - **Appearance:** choose a UI kit, palette, light/dark mode, [fonts](#fonts), and settings icon.
+  Enable **Reduce motion** to make transitions immediate and loading indicators
+  still across all kits, including workspace icons, popups, and wallpapers.
 - **Bar & widgets:** arrange visible widgets by dragging or using Earlier, Later,
   and Move to. Hidden widgets retain their saved positions. Click the cog for
   feature settings; use Style & displays for geometry, hover effects, and monitors.
   The preview stays visible and highlights the selected widget.
+  Under **Style & displays → Button effects**, start with Classic, Soft highlight,
+  Underline, or Bold, then customize line animation and placement, thickness,
+  length, background shape, hover/active colors, opacity, and enter/leave timing.
+  Theme colors follow the palette; custom colors accept `#rrggbb`. Hold the preview
+  in Hover, Active, or Focus while editing. Changes apply to all bars and save
+  automatically; Reset button effects supports Undo reset. Reduce motion makes
+  effects immediate while preserving these preferences.
 - **Application themes:** manage theme syncing for apps and Hyprland.
 - **Wallpapers:** choose images per monitor, with shared or separate light/dark images,
   from a local folder or [Wallhaven](#wallhaven).
 - **Lock screen:** configure Hyprlock theme syncing, background, and optional ASCII art.
+- **Notifications:** configure per-app muting, scheduled quiet hours, and urgent
+  notification exceptions. The notification center's gear opens the same page.
+- **Diagnostics:** inspect service errors, availability, last successful reads,
+  and installed optional dependencies. Refresh individual checks or use **Refresh
+  checks**. Checks do not repeat device or power actions. Dependency discovery
+  runs only when the page opens or you request it; it does not install software.
 
 Right-click a local image, Wallhaven result, or current monitor wallpaper to open
 a larger preview of the whole image. Previewing does not apply it. Close with
@@ -163,14 +178,29 @@ text size, and orientation without moving neighboring widgets as digits change.
 The date has its own fixed position beside the time.
 
 Install the [optional calendar packages](installation.md#arch-linux-packages).
-In Settings → Bar & widgets → Clock, click the cog to save a private HTTPS iCalendar
-(`.ics`) URL and enable the feed. The clock popup shows events for the selected day.
+In Settings → Bar & widgets → Clock, click the cog to add up to eight named private
+HTTPS iCalendar (`.ics`) feeds. Enable or disable them individually; Edit can rename
+a calendar or replace its address. The clock popup combines enabled calendars in
+**Selected day** and **Upcoming** views. Upcoming covers the next fourteen days.
 Changing months moves the selection to the same day, or the last day of a shorter month.
 
-The URL is stored in the session's Secret Service keyring, with no plaintext
-fallback. Treat it as a password: anyone with the URL can read the feed. The URL
-is passed through stdin; events stay in memory and are fetched only while the
-calendar is active. Remove the feed from Clock settings when it is no longer needed.
+Enable **Show next meeting on the bar** for a countdown and hover details, or
+**Meeting reminders** for a notification 1, 5, 10, 15, 30, or 60 minutes before
+timed events. Both options default to off. Either keeps a shared agenda updated
+every five minutes while the popup is closed, even if the clock widget is hidden.
+Turning off both returns to fetching only while viewing the calendar. All-day
+events and events marked free do not trigger reminders. Past meetings are not
+replayed after sleep or restart; duplicate occurrences across feeds are reminded
+once. Reminders follow [notification rules](#notifications), including DND,
+quiet hours, and muting **Calendar reminders**.
+
+Each address is stored separately in the session's Secret Service keyring, with
+no plaintext fallback, and passed through stdin. Treat it as a password: anyone
+with the URL can read the feed. Feed labels and options live in `calendar-feed.json`;
+fetched events stay in memory. `calendar-reminders.json` stores delivery identifiers
+and times to prevent repeated reminders after restart. Delivered reminder text
+is kept in notification history. Remove a feed from Clock settings when no longer
+needed; revoking its address is managed by its provider.
 
 ## Notifications
 
@@ -178,7 +208,20 @@ Quickshell must be the only notification daemon on the session bus. For
 Noctalia, use the provided [notification configuration](../integrations/noctalia-notifications.toml)
 to disable its daemon.
 
-History and DND survive restarts. Notification text is stored locally in
+The notification center groups history into application stacks, newest first.
+Click a stack (or press Enter or Space while focused) to expand it; **Show less**
+collapses it. Search matches app names, titles, and messages and expands matching
+groups. Each group has **Mute / Unmute** and **Clear** controls. Clearing a group
+removes all of that app's history, including entries hidden by a search.
+
+In **Settings → Notifications**, schedule quiet hours using local 24-hour times
+and selected starting days. Overnight schedules extend into the next morning;
+equal times mean a full 24 hours. Manual DND remains independent of the schedule.
+**Allow urgent notifications** lets app-marked critical notifications bypass
+both DND and quiet hours. Muted apps always stay silent. Suppressed notifications
+remain in history and are never replayed when quiet mode ends.
+
+History, DND, and notification rules survive restarts. Notification text is stored locally in
 `notifications.json`; transient notifications are not saved.
 Toasts appear at the top right of the focused screen, clear of its visible bar.
 
@@ -209,6 +252,10 @@ remembers the confirmed layout and desktop workspace placement across config
 reloads in the same Hyprland session. A new login starts on Desktop. TV switches
 still require confirmation; reloading before confirmation restores Desktop.
 Session state lives in `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/desktop-tv-state`.
+
+Display status refreshes on monitor/configuration events, with a one-minute idle
+fallback. Failed reads and pending TV confirmations or transitions use five-second
+checks. Refresh requests during an operation are combined into one follow-up read.
 
 Preferences are stored in Quickshell's per-shell XDG state directory, normally
 `~/.local/state/quickshell/by-shell/<shell-id>/`. This includes theme, bar layout,

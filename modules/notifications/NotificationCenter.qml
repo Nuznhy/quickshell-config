@@ -1,137 +1,182 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import qs.components.shared
-import qs.components.ui as UI
 import QtQuick.Controls
 import QtQuick.Layouts
+import qs.components.shared
+import qs.components.ui as UI
 import qs.config
 import qs.services.notifications
+import qs.services.notifications as NotificationScripts
+import qs.services.settings
 
 FocusScope {
     id: root
     property bool active: false
     property int maximumHeight: 540
+    property alias searchText: search.text
+    property var expandedGroups: ({})
+    readonly property var groups: NotificationScripts.NotificationRules.groups(Notifications.history, search.text)
+    readonly property int matchCount: groups.reduce((count, group) => count + group.entries.length, 0)
     implicitHeight: content.implicitHeight
     signal dismissed
+
+    function setExpanded(key, value) {
+        expandedGroups = Object.assign({}, expandedGroups, {
+            [key]: value
+        });
+    }
     onActiveChanged: {
         Notifications.openPanels += active ? 1 : -1;
         if (active) {
             Notifications.markRead();
             Notifications.hidePopups();
             forceActiveFocus();
+        } else {
+            search.clear();
         }
     }
     Component.onDestruction: {
-        if (active)
+        if (active) {
             Notifications.openPanels--;
+        }
     }
-    Keys.onEscapePressed: dismissed()
+    Keys.onEscapePressed: {
+        if (search.text.length) {
+            search.clear();
+        } else {
+            dismissed();
+        }
+    }
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)) {
+            search.forceActiveFocus();
+            search.selectAll();
+            event.accepted = true;
+        }
+    }
     Connections {
         target: Notifications
         function onOpenRequested() {
-            if (root.active)
+            if (root.active) {
                 root.dismissed();
+            }
         }
     }
     UI.ColumnLayout {
         id: content
-        x: 0
-        y: 0
         width: parent.width
         spacing: Design.space12
-        UI.RowLayout {
+        UI.ColumnLayout {
+            id: header
             Layout.fillWidth: true
-            UI.Text {
-                Layout.fillWidth: true
-                text: "Notifications"
-                color: Design.text
-                font.family: Design.fontFamily
-                role: "panel"
-                font.bold: true
-            }
-            NotificationButton {
-                text: "Clear all"
-                enabled: Notifications.history.length > 0
-                onClicked: Notifications.clearHistory()
-            }
-        }
-        UI.Card {
-            Layout.fillWidth: true
-            implicitHeight: 46
-
+            spacing: Design.space8
             UI.RowLayout {
-                anchors.fill: parent
-                anchors.margins: Design.panelPadding
+                Layout.fillWidth: true
                 UI.Text {
                     Layout.fillWidth: true
-                    text: "Do Not Disturb"
-                    color: Design.text
-                    font.family: Design.fontFamily
-                    role: "body"
+                    text: "Notifications"
+                    role: "panel"
+                    font.bold: true
                 }
-                ControlSwitch {
-                    Accessible.name: "Do Not Disturb"
-                    value: Notifications.doNotDisturb
-                    onChangeRequested: value => Notifications.setDoNotDisturb(value)
+                UI.IconButton {
+                    objectName: "notification-rules-open"
+                    iconName: "settings"
+                    Accessible.name: "Notification rules"
+                    onClicked: {
+                        ShellSettings.openNotifications();
+                        root.dismissed();
+                    }
+                }
+                UI.Button {
+                    text: "Clear all"
+                    enabled: Notifications.history.length > 0
+                    onClicked: Notifications.clearHistory()
                 }
             }
-        }
-        UI.Text {
-            Layout.fillWidth: true
-            visible: Notifications.errorMessage.length > 0
-            text: Notifications.errorMessage
-            color: Design.danger
-            font.family: Design.fontFamily
-            role: "label"
-            wrapMode: Text.Wrap
-        }
-        UI.Text {
-            text: "RECENT  ·  " + Notifications.history.length
-            color: Design.textMuted
-            font.family: Design.fontFamily
-            role: "caption"
-            font.letterSpacing: 1
+            UI.Card {
+                Layout.fillWidth: true
+                implicitHeight: quietRow.implicitHeight + Design.space16
+                UI.RowLayout {
+                    id: quietRow
+                    anchors.fill: parent
+                    anchors.margins: Design.space8
+                    UI.ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: Design.space4
+                        UI.Text {
+                            text: "Do Not Disturb"
+                            role: "body"
+                        }
+                        UI.Text {
+                            visible: Notifications.quietHoursActive
+                            text: "Quiet hours are active"
+                            color: Design.accent
+                            role: "caption"
+                        }
+                    }
+                    ControlSwitch {
+                        Accessible.name: "Manual Do Not Disturb"
+                        value: Notifications.doNotDisturb
+                        onChangeRequested: value => Notifications.setDoNotDisturb(value)
+                    }
+                }
+            }
+            UI.TextField {
+                id: search
+                objectName: "notification-search"
+                Layout.fillWidth: true
+                placeholderText: "Search notifications…"
+                Accessible.name: "Search notification history"
+                onTextChanged: scroll.contentItem.contentY = 0
+            }
+            UI.HelperText {
+                Layout.fillWidth: true
+                visible: Notifications.errorMessage.length > 0
+                text: Notifications.errorMessage
+                color: Design.danger
+                wrapMode: Text.Wrap
+            }
+            UI.Text {
+                text: (search.text.trim() ? "RESULTS" : "RECENT") + "  ·  " + root.matchCount
+                color: Design.textMuted
+                role: "caption"
+                font.letterSpacing: 1
+            }
         }
         Item {
             Layout.fillWidth: true
-            implicitHeight: 140
-            visible: Notifications.history.length === 0
-            Column {
+            implicitHeight: 110
+            visible: root.groups.length === 0
+            UI.Text {
                 anchors.centerIn: parent
-                spacing: Design.space8
-                UI.Icon {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "󰂚"
-                    color: Design.accent
-                    size: Design.iconDisplay
-                }
-                UI.Text {
-                    text: "You're all caught up"
-                    color: Design.textSecondary
-                    font.family: Design.fontFamily
-                    role: "body"
-                }
+                text: search.text.trim() ? "No matching notifications" : "You're all caught up"
+                color: Design.textSecondary
+                role: "body"
             }
         }
         UI.ScrollView {
             id: scroll
+            objectName: "notification-history-scroll"
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(cards.implicitHeight, Math.max(120, root.maximumHeight - 172))
-            visible: Notifications.history.length > 0
+            Layout.preferredHeight: Math.min(cards.implicitHeight, Math.max(100, root.maximumHeight - header.implicitHeight - Design.space12))
+            visible: root.groups.length > 0
             contentWidth: availableWidth
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             Column {
                 id: cards
                 width: scroll.availableWidth
-                spacing: Design.space8
+                spacing: Design.space16
                 Repeater {
-                    model: Notifications.history
-                    NotificationCard {
+                    model: root.groups
+                    NotificationGroup {
                         required property var modelData
+                        objectName: "notification-group-" + modelData.key
                         width: cards.width
-                        entry: modelData
-                        onDismissed: Notifications.remove(entry.key)
+                        group: modelData
+                        expanded: root.expandedGroups[group.key] === true
+                        searching: search.text.trim().length > 0
+                        onExpansionRequested: value => root.setExpanded(group.key, value)
                     }
                 }
             }

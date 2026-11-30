@@ -7,4 +7,5 @@ Surface 1.0 Surface.qml
 SwitchIndicator 1.0 SwitchIndicator.qml
 TextFieldSurface 1.0 TextFieldSurface.qml
 WidgetIndicator 1.0 WidgetIndicator.qml
+WidgetEdges 1.0 WidgetEdges.qml
 Tokens 1.0 Tokens.js

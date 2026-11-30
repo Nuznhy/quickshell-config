@@ -84,6 +84,7 @@ Item {
             property var batteries: []
             property var powerProfiles: ({available: false, current: "", profiles: []})
             property string lastProfile: ""
+            property string statusError: ""
             property string actionKind: "limit"
             function setProfile(profile) { actionKind = "profile"; lastProfile = profile; }
             property bool changing: false
@@ -97,6 +98,8 @@ Item {
             property int lastLimit: 0
             function setLimit(id, limit) { lastId = id; lastLimit = limit; }''',
         'services/notifications/Notifications': '''property bool doNotDisturb: false
+property bool quietHoursActive: false
+readonly property bool silenced: doNotDisturb || quietHoursActive
             function setDoNotDisturb(value) { doNotDisturb = value; }'''
     }
     for name, body in mocks.items():

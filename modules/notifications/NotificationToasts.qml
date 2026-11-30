@@ -60,7 +60,7 @@ PanelWindow {
                     Component.onCompleted: opacity = 1
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: 160
+                            duration: Design.motionDuration(160)
                         }
                     }
                 }

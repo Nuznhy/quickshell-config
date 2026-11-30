@@ -50,7 +50,7 @@ T.Button {
             to: 360
             duration: 900
             loops: Animation.Infinite
-            running: root.busy && root.visible
+            running: root.busy && root.visible && !Design.reducedMotion
         }
     }
     background: ControlSurface {

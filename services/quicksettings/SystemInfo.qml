@@ -5,6 +5,7 @@ import Quickshell.Io
 
 Singleton {
     id: root
+    property double lastSuccess: 0
     property int openPanels: 0
     property var details: ({})
     property string errorMessage: ""
@@ -14,10 +15,10 @@ Singleton {
     property double attemptedAt: 0
     readonly property bool checkingUpdates: updateProcess.running
     readonly property string helper: Quickshell.shellPath("scripts/quicksettings/system-info.py")
-    function refresh() {
+    function refresh(includeUpdates = true) {
         if (!infoProcess.running)
             infoProcess.running = true;
-        if (Date.now() - attemptedAt > 1800000)
+        if (includeUpdates && Date.now() - attemptedAt > 1800000)
             checkUpdates();
     }
     function checkUpdates() {
@@ -39,6 +40,8 @@ Singleton {
                 try {
                     root.details = JSON.parse(text);
                     root.errorMessage = root.details.error || "";
+                    if (!root.errorMessage)
+                        root.lastSuccess = Date.now();
                 } catch (error) {
                     root.errorMessage = "Could not read system information.";
                 }

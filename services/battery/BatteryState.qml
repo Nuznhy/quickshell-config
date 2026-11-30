@@ -6,6 +6,7 @@ import qs.config
 
 Singleton {
     id: root
+    property double lastSuccess: 0
     property var batteries: []
     property var powerProfiles: ({
             available: false,
@@ -14,6 +15,7 @@ Singleton {
         })
     property int openPanels: 0
     property string errorMessage: ""
+    property string statusError: ""
     property string message: ""
     property string actionKind: ""
     readonly property bool changing: action.running
@@ -54,6 +56,7 @@ Singleton {
     function accept(text, mutation) {
         try {
             const data = JSON.parse(text);
+            statusError = data.error || "";
             if (JSON.stringify(batteries) !== JSON.stringify(data.batteries || []))
                 batteries = data.batteries || [];
             const profiles = data.powerProfiles || {
@@ -63,12 +66,14 @@ Singleton {
             };
             if (JSON.stringify(powerProfiles) !== JSON.stringify(profiles))
                 powerProfiles = profiles;
+            if (!data.error)
+                lastSuccess = Date.now();
             if (mutation) {
                 errorMessage = data.error || "";
                 message = data.message || "";
             }
         } catch (error) {
-            errorMessage = "Could not read battery information.";
+            statusError = "Could not read battery information.";
         }
     }
     onOpenPanelsChanged: {
@@ -86,6 +91,10 @@ Singleton {
             }
         }
         stderr: StdioCollector {}
+        onExited: code => {
+            if (code !== 0)
+                root.statusError = "Could not read battery information.";
+        }
     }
     Process {
         id: action

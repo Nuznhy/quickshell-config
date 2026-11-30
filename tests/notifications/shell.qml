@@ -65,6 +65,9 @@ ShellRoot {
                 ready: Notifications.ready,
                 centerActive: center.active,
                 dnd: Notifications.doNotDisturb,
+                quietHoursActive: Notifications.quietHoursActive,
+                rules: Notifications.rules,
+                groups: center.groups,
                 historyChanges: historyChanges,
                 popupOpen: dropdown.dropdownOpen,
                 popupVisible: host.testPopup?.visible || false,
@@ -78,6 +81,24 @@ ShellRoot {
         }
         function remove(key: string): void {
             Notifications.remove(key);
+        }
+        function rules(value: string): void {
+            Notifications.setRules(JSON.parse(value));
+        }
+        function mute(key: string, name: string, enabled: bool): void {
+            Notifications.setAppMuted(key, name, enabled);
+        }
+        function removeGroup(key: string): void {
+            Notifications.removeGroup(key);
+        }
+        function search(query: string): void {
+            center.searchText = query;
+        }
+        function localReminder(id: string): bool {
+            return Notifications.postLocal(id, "Calendar reminders", "Planning sync", "Starts in 10 minutes", "quickshell-calendar", "x-office-calendar");
+        }
+        function hoverLocal(id: string, hovered: bool): void {
+            Notifications.setHovered("local:" + id, hovered);
         }
         function markRead(): void {
             Notifications.markRead();

@@ -6,6 +6,7 @@ import qs.config
 
 Singleton {
     id: root
+    property double lastSuccess: 0
     property bool installed: false
     property bool ready: false
     property var devices: []
@@ -148,6 +149,8 @@ Singleton {
         onExited: code => {
             try {
                 const result = JSON.parse(stdout.text);
+                if (code === 0 && !result.error)
+                    root.lastSuccess = Date.now();
                 if (code !== 0 || typeof result.installed !== "boolean" || typeof result.error !== "string")
                     throw new Error("Invalid response");
                 root.installed = result.installed;

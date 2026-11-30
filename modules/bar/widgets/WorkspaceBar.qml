@@ -87,26 +87,26 @@ Grid {
             Behavior on contentWidth {
                 enabled: wsSlot.appeared && wsSlot.present
                 NumberAnimation {
-                    duration: 220
+                    duration: Design.motionDuration(220)
                     easing.type: Easing.OutCubic
                 }
             }
             Behavior on height {
                 NumberAnimation {
-                    duration: 220
+                    duration: Design.motionDuration(220)
                     easing.type: Easing.OutCubic
                 }
             }
             Behavior on reveal {
                 NumberAnimation {
-                    duration: 240
+                    duration: Design.motionDuration(240)
                     easing.type: Easing.InOutCubic
                 }
             }
 
             // Let the last icon pop out before sliding the empty workspace away.
             Timer {
-                interval: 180
+                interval: Design.motionDuration(180)
                 running: !wsSlot.present
                 onTriggered: wsSlot.closing = true
             }
@@ -173,7 +173,7 @@ Grid {
                         font.family: Theme.barFontFamily
                         Behavior on color {
                             ColorAnimation {
-                                duration: 300
+                                duration: Design.motionDuration(300)
                             }
                         }
                     }

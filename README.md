@@ -13,6 +13,7 @@ for each screen, shared desktop services, and selectable light and dark themes.
 - Per-monitor wallpapers, wallpaper-derived colors, UI kits, and application themes.
 - Quick settings, Night Shift, and Hyprlock integration.
 - Volume, microphone mute, and brightness indicators for hardware keys and external controls.
+- Global reduced motion and a diagnostics page for service health and dependencies.
 
 ## Getting started
 

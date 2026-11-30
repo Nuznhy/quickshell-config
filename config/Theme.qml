@@ -25,6 +25,7 @@ Singleton {
     property string uiKit: "default"
     property string preset: "rose-pine"
     property string mode: "dark"
+    property bool reducedMotion: false
     property int wallpaperTransitionStyle: 0
     onModeChanged: {
         // Pick one of six effects, excluding the previous effect. Shared by screens.
@@ -138,6 +139,13 @@ Singleton {
         save();
     }
 
+    function setReducedMotion(value) {
+        if (!ready || typeof value !== "boolean")
+            return;
+        reducedMotion = value;
+        save();
+    }
+
     function resetSection(section) {
         const keys = section === "geometry" ? ["barPosition", "barOpacity", "barRadius", "barTopMargin", "barSideMargin"] : section === "typography" ? ["fontSize", "barFontFamily", "settingsIcon", "settingsIconSource"] : section === "widget-style" ? ["widgetStyle"] : [];
         if (!ready || !keys.length)
@@ -199,6 +207,7 @@ Singleton {
             uiKit: uiKit,
             preset: preset,
             mode: mode,
+            reducedMotion: reducedMotion,
             barOpacity: barOpacity,
             barTopMargin: barTopMargin,
             barSideMargin: barSideMargin,
@@ -387,6 +396,14 @@ Singleton {
         resetSection("widget-style");
     }
 
+    function applyWidgetStylePreset(id) {
+        const next = ConfigScripts.WidgetStyle.preset(id);
+        if (!ready || !next)
+            return;
+        widgetStyle = next;
+        appearanceSaveTimer.restart();
+    }
+
     function setBarOpacity(value) {
         if (!ready || !Number.isFinite(value))
             return;
@@ -431,6 +448,7 @@ Singleton {
                 var saved = JSON.parse(text());
                 if (!saved || typeof saved !== "object")
                     throw new Error("Invalid theme settings");
+                root.reducedMotion = saved.reducedMotion === true;
                 root.uiKit = KitScripts.Registry.normalize(saved.uiKit);
                 const colors = saved.wallpaperColors || {};
                 root.generatedPalette = ConfigScripts.WallpaperColors.valid(colors.palettes) ? colors.palettes : null;

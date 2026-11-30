@@ -8,12 +8,14 @@ import qs.modules.wallpaper
 import qs.modules.settings
 import qs.services.appearance
 import qs.services.wallpaper
+import qs.services.calendar
 
 ShellRoot {
     Component.onCompleted: {
         AppTheming.refresh();
         SystemFonts.schedule();
         WallpaperTheme.initialize();
+        CalendarAgenda.initialize();
     }
     SettingsWindow {}
     Wallpapers {}

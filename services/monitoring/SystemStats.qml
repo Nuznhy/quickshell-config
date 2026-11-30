@@ -6,6 +6,7 @@ import qs.config
 
 Singleton {
     id: root
+    property double lastSuccess: 0
     property int cpuUsage: 0
     property int memUsage: 0
     property var metrics: []
@@ -77,6 +78,7 @@ Singleton {
         metrics = next;
         temperatureSources = snapshot.temperatureSources || [];
         errorMessage = "";
+        lastSuccess = Date.now();
         staleTimer.restart();
     }
     function invalidate() {

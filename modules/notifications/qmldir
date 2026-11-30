@@ -1,5 +1,7 @@
 module qs.modules.notifications
 NotificationCard 1.0 NotificationCard.qml
+NotificationGroup 1.0 NotificationGroup.qml
 NotificationCenter 1.0 NotificationCenter.qml
+NotificationSettings 1.0 NotificationSettings.qml
 NotificationToasts 1.0 NotificationToasts.qml
 ToastPlacement 1.0 ToastPlacement.js

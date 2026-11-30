@@ -109,8 +109,8 @@ UI.ColumnLayout {
     SettingsSection {
         objectName: "widget-style"
         highlighted: root.highlightKey === "widget-style"
-        title: "Widget styling"
-        description: "Hover and active effects for bar widgets on every monitor."
+        title: "Button effects"
+        description: "Customize hover, active, and focus effects for bar buttons on every monitor."
         WidgetStyleSettings {
             Layout.fillWidth: true
         }

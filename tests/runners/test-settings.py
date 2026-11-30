@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import json
 import time
+from diagnostics_test_support import install_diagnostic_mocks
 
 root = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory(prefix='qs-settings-test-') as directory:
@@ -251,6 +252,7 @@ ShellRoot {
     # Persistence/UI tests must not apply fonts to the host desktop. The real
     # worker is exercised separately with isolated HOME and GSettings storage.
     service_path(target, 'SystemFonts.qml').write_text(font_service_mock)
+    install_diagnostic_mocks(target, preserve=('Diagnostics', 'SystemFonts', 'SystemStats', 'AppTheming', 'CalendarFeed', 'WallpaperTheme'))
     (target / 'shell.qml').write_text('''import QtQuick
 import QtQuick.Window
 import Quickshell
@@ -313,7 +315,7 @@ ShellRoot {
                 font: Theme.barFontFamily, folder: Theme.wallpaperFolder, icon: Theme.settingsIcon, iconSource: Theme.settingsIconSource,
                 separateWallpapers: Theme.separateWallpapers, wallpapers: Theme.wallpapers,
                 lightWallpapers: Theme.lightWallpapers, darkWallpapers: Theme.darkWallpapers,
-                lockScreen: Theme.lockScreen, widgetStyle: Theme.widgetStyle,
+                reducedMotion: Theme.reducedMotion, lockScreen: Theme.lockScreen, widgetStyle: Theme.widgetStyle,
                 saving: Theme.saving || BarLayout.saving, saved: Theme.saved || BarLayout.saved,
                 error: Theme.errorMessage});
         }
@@ -333,8 +335,16 @@ ShellRoot {
             WorkspaceAppearance.setOption("capsule", true);
             Theme.setWidgetStyle("lines", "off");
             Theme.setWidgetStyle("background", "instant");
+            Theme.setReducedMotion(true);
+            Theme.setReducedMotion("invalid");
             Theme.setWidgetStyle("duration", 420);
             Theme.setWidgetStyle("strength", 23);
+            Theme.setWidgetStyle("exitDuration", 160);
+            Theme.setWidgetStyle("lineAnimation", "grow");
+            Theme.setWidgetStyle("linePlacement", "inner");
+            Theme.setWidgetStyle("lineThickness", 3);
+            Theme.setWidgetStyle("hoverColor", "#123abc");
+            Theme.setWidgetStyle("activeStyle", "both");
             Theme.setSystemFont("system", "Noto Sans", 13);
             Theme.setSystemFont("monospace", "DejaVu Sans Mono", 14);
             Theme.setSystemFont("system", "invalid,font", 11);
@@ -402,10 +412,12 @@ ShellRoot {
                     log.seek(0)
                     raise AssertionError(log.read())
                 time.sleep(0.05)
+            default_widget_style = dict(status['widgetStyle'])
             assert not status['visible']
             assert status['font'] == 'JetBrainsMono Nerd Font'
             assert status['folder'] == '' and status['iconSource'] == '' and status['icon'] == '󰒓'
             assert not status['separateWallpapers']
+            assert not status['reducedMotion']
             assert status['lockScreen'] == {'background': 'theme', 'color': '#191724', 'image': '',
                                             'asciiEnabled': False, 'asciiText': ''}
             ipc('settings', 'open')
@@ -420,9 +432,12 @@ ShellRoot {
             assert json.loads(ipc('test', 'openSearch')) == dict(page=1, section='geometry', widget='')
             assert json.loads(ipc('test', 'searchSettings', 'font'))[0]['section'] == 'typography'
             assert json.loads(ipc('test', 'openSearch')) == dict(page=0, section='typography', widget='')
+            assert json.loads(ipc('test', 'searchSettings', 'reduce motion'))[0]['section'] == 'motion'
+            assert json.loads(ipc('test', 'searchSettings', 'diagnostics'))[0]['page'] == 5
+            assert json.loads(ipc('test', 'searchSettings', 'quiet hours'))[0]['page'] == 6
             assert json.loads(ipc('test', 'searchSettings', 'no-such-setting')) == []
             ipc('test', 'searchSettings', '')
-            for page in range(5):
+            for page in range(7):
                 ipc('test', 'showPage', page, 'false')
                 time.sleep(.15)
                 if os.environ.get('QS_SETTINGS_PREVIEW_DIR'):
@@ -473,8 +488,9 @@ ShellRoot {
             assert theme_file.is_file()
             print('PASS: repeated saves and retry after a write failure', flush=True)
             assert preferences['workspace'] == dict(version=1, showIcons=False, iconStyle='nerd', separator='::', capsule=True)
-            assert preferences['widgetStyle'] == dict(lines='off', background='instant', duration=420, strength=23)
+            assert preferences['widgetStyle'] == dict(default_widget_style, lines='off', background='instant', duration=420, strength=23, exitDuration=160, lineAnimation='grow', linePlacement='inner', lineThickness=3, hoverColor='#123abc', activeStyle='both')
             assert preferences['font'] == 'DejaVu Sans'
+            assert preferences['reducedMotion']
             assert preferences['systemFont'] == ['Noto Sans', 13]
             assert preferences['monospaceFont'] == ['DejaVu Sans Mono', 14]
             assert preferences['lockScreen']['background'] == 'color'
@@ -494,12 +510,12 @@ ShellRoot {
                 if time.monotonic() >= deadline: raise AssertionError('Settings restart timed out')
                 time.sleep(.05)
             assert not restored['error'], restored
-            for key in ['systemFont', 'monospaceFont', 'widgetStyle', 'workspace', 'font', 'folder', 'icon', 'iconSource', 'separateWallpapers', 'wallpapers', 'lightWallpapers', 'darkWallpapers', 'lockScreen']:
+            for key in ['reducedMotion', 'systemFont', 'monospaceFont', 'widgetStyle', 'workspace', 'font', 'folder', 'icon', 'iconSource', 'separateWallpapers', 'wallpapers', 'lightWallpapers', 'darkWallpapers', 'lockScreen']:
                 assert restored[key] == preferences[key], (key, restored, preferences)
             ipc('test', 'resetWidgetStyle')
             time.sleep(.4)
             reset = json.loads(ipc('test', 'status'))
-            assert reset['widgetStyle'] == dict(lines='animated', background='off', duration=300, strength=12)
+            assert reset['widgetStyle'] == default_widget_style
             assert reset['font'] == restored['font']
             print('PASS: widget styling persists and resets independently', flush=True)
             assert ipc('test', 'checkWallpaperModes') == 'true'

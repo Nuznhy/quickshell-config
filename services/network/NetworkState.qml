@@ -6,6 +6,7 @@ import Quickshell.Networking as Net
 
 Singleton {
     id: root
+    property double lastSuccess: 0
     property bool available: false
     property var connections: []
     property var vpnProfiles: []
@@ -212,6 +213,7 @@ Singleton {
                     root.available = snapshot.ok === true;
                     root.statusError = snapshot.ok ? "" : snapshot.error;
                     if (snapshot.ok) {
+                        root.lastSuccess = Date.now();
                         if (JSON.stringify(root.connections) !== JSON.stringify(snapshot.connections))
                             root.connections = snapshot.connections;
                         if (JSON.stringify(root.vpnProfiles) !== JSON.stringify(snapshot.vpns))

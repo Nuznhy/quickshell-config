@@ -1,2 +1,3 @@
 module qs.services.notifications
 singleton Notifications 1.0 Notifications.qml
+NotificationRules 1.0 NotificationRules.js

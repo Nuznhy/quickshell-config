@@ -66,10 +66,23 @@ qualify references to properties on other objects with their IDs (for example,
 Run from the repository root:
 
 ```sh
-bash scripts/check.sh
-python3 tests/runners/test-settings.py
-python3 tests/runners/test-design-system.py
+python3 tests/runners/run-tests.py --list
+python3 tests/runners/run-tests.py settings design-system
+python3 tests/runners/run-tests.py --all
 ```
+
+The companion runner runs `bash scripts/check.sh` once, then the selected suites,
+and reports each result. With no suite names it runs all isolated suites; choose
+`workspace-preview` explicitly for the live Hyprland smoke test. Use `--fail-fast`
+to stop on a failed suite and `--timeout SECONDS` to change the per-command limit.
+Individual feature runners and `bash scripts/check.sh` remain available.
+
+The `display` suite covers mirroring, Desktop / TV actions, idle helper activity,
+event coalescing, and recovery. To measure helper launches in a twelve-second
+isolated idle shell, run `python3 tests/display/test_polling.py --measure`.
+The `diagnostics` suite checks dependency reports, retries, and the settings UI.
+The `calendar` suite covers multiple feeds, recurrence and timezone handling,
+agenda controls, background opt-in, and reminder delivery across restarts.
 
 Font changes also use `python3 tests/runners/test-app-themes.py` for recovery
 tests and `python3 tests/runners/test-system-fonts.py` for the real worker with

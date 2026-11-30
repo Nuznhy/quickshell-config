@@ -57,7 +57,7 @@ Item {
             color: Design.barColor("accent")
             Behavior on width {
                 NumberAnimation {
-                    duration: 180
+                    duration: Design.motionDuration(180)
                 }
             }
         }

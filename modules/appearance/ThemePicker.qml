@@ -93,6 +93,26 @@ UI.ColumnLayout {
     }
 
     SettingsSection {
+        objectName: "motion"
+        highlighted: root.highlightKey === "motion"
+        title: "Motion"
+        description: "Show changes immediately and use still loading indicators across all UI kits."
+        UI.RowLayout {
+            Layout.fillWidth: true
+            Label {
+                text: "Reduce motion"
+            }
+            UI.Switch {
+                objectName: "reduced-motion"
+                Accessible.name: "Reduce motion"
+                checked: Theme.reducedMotion
+                enabled: Theme.ready
+                onToggled: Theme.setReducedMotion(checked)
+            }
+        }
+    }
+
+    SettingsSection {
         objectName: "typography"
         highlighted: root.highlightKey === "typography"
         title: "Text & icon"

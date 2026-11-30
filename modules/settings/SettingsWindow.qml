@@ -13,6 +13,7 @@ import qs.modules.appearance
 import qs.modules.bar
 import qs.modules.calendar
 import qs.modules.monitoring
+import qs.modules.notifications
 import qs.modules.wallpaper
 import qs.modules.workspaces
 
@@ -22,7 +23,7 @@ FloatingWindow {
     property int selectedPage: 1
     property int barTab: 0
     property string highlightKey: ""
-    readonly property var pageNames: ["Appearance", "Bar & widgets", "Wallpapers", "Application themes", "Lock screen"]
+    readonly property var pageNames: ["Appearance", "Bar & widgets", "Wallpapers", "Application themes", "Lock screen", "Diagnostics", "Notifications"]
     readonly property var searchResults: SettingsModules.SettingsSearch.search(search.text)
     readonly property bool compact: width < 850
     readonly property string saveError: [BarLayout.errorMessage, Theme.errorMessage].filter(Boolean).join("\n")
@@ -85,6 +86,9 @@ FloatingWindow {
         target: ShellSettings
         function onActivateRequested() {
             Qt.callLater(root.activate);
+        }
+        function onNotificationsRequested() {
+            root.selectedPage = 6;
         }
     }
     Shortcut {
@@ -299,6 +303,22 @@ FloatingWindow {
                     id: lockScroll
                     LockScreenSettings {
                         width: lockScroll.availableWidth
+                    }
+                }
+                PageScroll {
+                    id: diagnosticsScroll
+                    Loader {
+                        width: diagnosticsScroll.availableWidth
+                        active: root.visible && root.selectedPage === 5
+                        sourceComponent: SettingsModules.DiagnosticsPage {}
+                    }
+                }
+                PageScroll {
+                    id: notificationsScroll
+                    Loader {
+                        width: notificationsScroll.availableWidth
+                        active: root.visible && root.selectedPage === 6
+                        sourceComponent: NotificationSettings {}
                     }
                 }
             }

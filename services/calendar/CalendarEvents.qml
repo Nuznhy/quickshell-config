@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.services.calendar
+import qs.services.calendar as CalendarScripts
 
 Item {
     id: root
@@ -8,6 +10,9 @@ Item {
     property date firstDate
     property date endDate
     property var events: []
+    property var feeds: CalendarFeed.activeFeeds
+    property double lastSuccess: 0
+    readonly property string feedKey: JSON.stringify(feeds)
     property string errorMessage: ""
     readonly property bool loading: reader.running || debounce.running
     readonly property string rangeKey: Qt.formatDate(firstDate, "yyyy-MM-dd") + "/" + Qt.formatDate(endDate, "yyyy-MM-dd")
@@ -16,7 +21,7 @@ Item {
     property bool refreshPending: false
 
     function refresh() {
-        if (!active)
+        if (!active || !feeds.length)
             return;
         if (reader.running) {
             refreshPending = true;
@@ -25,7 +30,9 @@ Item {
         errorMessage = "";
         reader.requestGeneration = generation;
         reader.received = false;
-        reader.command = ["python3", helper, "events", Qt.formatDate(firstDate, "yyyy-MM-dd"), Qt.formatDate(endDate, "yyyy-MM-dd")];
+        reader.sources = feeds;
+        reader.stdinEnabled = true;
+        reader.command = ["python3", helper, "events", Qt.formatDate(firstDate, "yyyy-MM-dd"), Qt.formatDate(endDate, "yyyy-MM-dd"), "--sources"];
         reader.running = true;
     }
     function invalidate() {
@@ -40,13 +47,11 @@ Item {
             debounce.restart();
     }
     function eventsOn(day) {
-        const key = Qt.formatDate(day, "yyyy-MM-dd");
-        const first = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
-        const last = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
-        return events.filter(event => event.allDay ? event.startDay <= key && key < event.endDay : event.start < last && (event.end > first || event.start === event.end && event.start >= first));
+        return CalendarScripts.CalendarData.eventsOn(events, day);
     }
     onActiveChanged: invalidate()
     onRangeKeyChanged: invalidate()
+    onFeedKeyChanged: invalidate()
     Timer {
         id: debounce
         interval: 120
@@ -72,6 +77,11 @@ Item {
         id: reader
         property int requestGeneration: -1
         property bool received: false
+        property var sources: []
+        onStarted: {
+            write(JSON.stringify(sources));
+            stdinEnabled = false;
+        }
         stdout: SplitParser {
             onRead: data => {
                 if (!root.active || reader.requestGeneration !== root.generation)
@@ -82,6 +92,9 @@ Item {
                     if (!Array.isArray(result.events))
                         throw new Error("invalid events");
                     root.events = result.events;
+                    if (!result.error || result.events.length) {
+                        root.lastSuccess = Date.now();
+                    }
                     root.errorMessage = result.error || "";
                 } catch (error) {
                     root.events = [];

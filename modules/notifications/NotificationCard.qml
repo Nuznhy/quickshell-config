@@ -11,22 +11,41 @@ UI.Card {
     id: root
     required property var entry
     property bool toast: false
+    property bool compact: false
+    property bool stacked: false
+    property int groupCount: 1
     implicitHeight: content.implicitHeight + Design.panelPadding * 2
 
     border.color: entry.urgency === 2 ? Design.danger : Design.border
     signal dismissed
+    signal expandRequested
+    activeFocusOnTab: stacked || activeFocus
+    Accessible.role: stacked ? Accessible.Button : Accessible.Grouping
+    Accessible.name: stacked ? entry.appName + ", " + groupCount + " notifications. Expand group" : entry.summary
+    Accessible.onPressAction: if (stacked)
+        expandRequested()
+    Keys.onReturnPressed: if (stacked)
+        expandRequested()
+    Keys.onSpacePressed: if (stacked)
+        expandRequested()
+    border.width: activeFocus ? Design.focusWidth : Design.borderWidth
+
+    MouseArea {
+        anchors.fill: parent
+        enabled: root.stacked
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.expandRequested()
+    }
 
     HoverHandler {
         onHoveredChanged: {
-            const watcher = Notifications.watchers[root.entry.key];
-            if (root.toast && watcher)
-                watcher.hovered = hovered;
+            if (root.toast)
+                Notifications.setHovered(root.entry.key, hovered);
         }
     }
     Component.onDestruction: {
-        const watcher = Notifications.watchers[entry.key];
-        if (toast && watcher)
-            watcher.hovered = false;
+        if (toast)
+            Notifications.setHovered(entry.key, false);
     }
     UI.ColumnLayout {
         id: content
@@ -65,6 +84,7 @@ UI.Card {
                 role: "caption"
             }
             UI.IconButton {
+                visible: !root.stacked
                 text: "×"
                 implicitWidth: 24
                 implicitHeight: Design.compactHeight
@@ -83,7 +103,7 @@ UI.Card {
             role: "body"
             font.bold: true
             wrapMode: Text.Wrap
-            maximumLineCount: root.toast ? 2 : 8
+            maximumLineCount: root.toast || root.compact ? 2 : 8
             elide: Text.ElideRight
         }
         UI.Text {
@@ -95,12 +115,12 @@ UI.Card {
             font.family: Design.fontFamily
             role: "body"
             wrapMode: Text.Wrap
-            maximumLineCount: root.toast ? 4 : 100
+            maximumLineCount: root.compact ? 2 : root.toast ? 4 : 100
             elide: Text.ElideRight
         }
         Flow {
             Layout.fillWidth: true
-            visible: root.entry.actions.length > 0
+            visible: !root.stacked && root.entry.actions.length > 0
             spacing: Design.space4
             Repeater {
                 model: root.entry.actions
@@ -111,6 +131,12 @@ UI.Card {
                     onClicked: Notifications.invoke(root.entry.key, modelData.identifier)
                 }
             }
+        }
+        UI.Text {
+            visible: root.stacked
+            text: root.groupCount + " notifications  ·  Click to expand"
+            color: Design.accent
+            role: "caption"
         }
     }
 }

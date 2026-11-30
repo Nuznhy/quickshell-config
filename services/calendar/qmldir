@@ -1,4 +1,6 @@
 module qs.services.calendar
 CalendarEvents 1.0 CalendarEvents.qml
+CalendarData 1.0 CalendarData.js
 singleton CalendarFeed 1.0 CalendarFeed.qml
+singleton CalendarAgenda 1.0 CalendarAgenda.qml
 singleton Time 1.0 Time.qml

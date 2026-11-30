@@ -5,6 +5,7 @@ import Quickshell.Io
 
 Singleton {
     id: root
+    property double lastSuccess: 0
     property int openPanels: 0
     property string hostname: ""
     property string osName: ""
@@ -111,6 +112,8 @@ Singleton {
                     root.available = !!state.available;
                     root.nightEnabled = !!state.enabled;
                     root.errorMessage = state.error || "";
+                    if (!root.errorMessage)
+                        root.lastSuccess = Date.now();
                 } catch (error) {
                     root.errorMessage = "Could not read quick controls.";
                 }

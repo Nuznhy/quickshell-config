@@ -6,6 +6,7 @@ import qs.config
 
 Singleton {
     id: root
+    property double lastSuccess: 0
     signal indicatorRequested(string kind, int value, bool muted, string label)
     property var indicatorBaselines: ({})
     property var silentDevices: ({})
@@ -265,6 +266,7 @@ Singleton {
                     root.volumeLevel = channels.length ? Math.round(channels.reduce((sum, channel) => sum + parseInt(channel.value_percent, 10), 0) / channels.length) : 0;
                     root.observeIndicator("volume", root.available ? root.defaultOutput : "", root.volumeLevel, root.volumeMuted, "Volume");
                     root.observeIndicator("microphone", root.microphoneAvailable ? root.defaultMicrophone : "", root.microphoneVolume, root.microphoneMuted, "Microphone");
+                    root.lastSuccess = Date.now();
                     readRetry.stop();
                     if (root.errorMessage === "Audio server unavailable.")
                         root.errorMessage = "";

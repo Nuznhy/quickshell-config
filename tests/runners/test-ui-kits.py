@@ -118,6 +118,9 @@ ShellRoot {
                   widgetStyle=dict(lines='off', background='instant', duration=420, strength=23))
     state.write_text(json.dumps(legacy))
     previous = run('default')
+    assert previous['widgetStyle']['exitDuration'] == 420, previous
+    assert previous['widgetStyle']['lineAnimation'] == 'fade', previous
+    assert previous['widgetStyle']['activeStyle'] == 'lines', previous
     assert 'uiKit' not in json.loads(state.read_text())
     keys = ['preset', 'mode', 'font', 'position', 'opacity', 'margin', 'barRadius', 'widgetStyle']
     for kit in ['minimal', 'rounded', 'windows7', 'windowsxp', 'default']:

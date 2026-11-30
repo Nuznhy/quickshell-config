@@ -77,8 +77,8 @@ UI.ColumnLayout {
         }
         QuickToggle {
             objectName: "dnd-toggle"
-            iconGlyph: Notifications.doNotDisturb ? "󰂛" : "󰂚"
-            text: "DND"
+            iconGlyph: Notifications.silenced ? "󰂛" : "󰂚"
+            text: Notifications.quietHoursActive ? "Quiet hours" : "DND"
             checked: Notifications.doNotDisturb
             onClicked: Notifications.setDoNotDisturb(!Notifications.doNotDisturb)
         }

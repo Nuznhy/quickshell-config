@@ -174,5 +174,12 @@ provides standard geometry and border bindings. Keep service calls, input
 handlers, and settings writes outside renderers. Preserve keyboard focus,
 disabled states, user overrides, and both bar orientations.
 
+Bar button renderers receive normalized preferences as `surface.options`, plus
+resolved `lineColor`, `backgroundColor`, `backgroundRadius`, `vertical`, and
+`barPosition`. Reuse [WidgetEdges.qml](../kits/default/WidgetEdges.qml) for line
+placement and animated geometry. The shared host handles timing and reduced
+motion; renderers must retain a visible keyboard focus outline even when effects
+are disabled.
+
 Validate with the [development checks](development.md#checks) and
 `python3 tests/runners/test-ui-kits.py`.

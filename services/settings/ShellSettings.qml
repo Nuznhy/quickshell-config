@@ -6,6 +6,11 @@ Singleton {
     id: root
     property bool opened: false
     signal activateRequested
+    signal notificationsRequested
+    function openNotifications() {
+        notificationsRequested();
+        open();
+    }
     function open() {
         opened = true;
         activateRequested();

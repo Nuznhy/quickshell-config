@@ -47,7 +47,7 @@ FocusScope {
     Connections {
         target: BatteryState
         function onChangingChanged() {
-            if (!BatteryState.changing && !BatteryState.errorMessage && BatteryState.actionKind === "limit")
+            if (!BatteryState.changing && !BatteryState.errorMessage && !BatteryState.statusError && BatteryState.actionKind === "limit")
                 root.drafts = {};
         }
     }
@@ -190,8 +190,8 @@ FocusScope {
             Label {
                 Layout.fillWidth: true
                 visible: text.length > 0
-                text: BatteryState.changing ? "Applying… Authorize the request if prompted." : BatteryState.errorMessage || BatteryState.message
-                color: BatteryState.errorMessage ? Design.danger : Design.textSecondary
+                text: BatteryState.changing ? "Applying… Authorize the request if prompted." : BatteryState.statusError || BatteryState.errorMessage || BatteryState.message
+                color: BatteryState.statusError || BatteryState.errorMessage ? Design.danger : Design.textSecondary
                 role: "caption"
             }
         }

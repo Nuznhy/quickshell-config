@@ -90,7 +90,7 @@ Rectangle {
             });
             tryCompare(icon, "imageReady", true);
             const explicit = icon.source;
-            ignoreWarning(/QML Image: Cannot open:.*missing-icon.png/);
+            ignoreWarning(/QML (QQuick)?Image: Cannot open:.*missing-icon.png/);
             icon.source = Qt.resolvedUrl("missing-icon.png");
             tryCompare(findChild(icon, "kit-icon-image"), "status", Image.Error);
             verify(findChild(icon, "kit-icon-glyph").visible);

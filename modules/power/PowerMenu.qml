@@ -356,7 +356,7 @@ FocusScope {
                     size: Design.iconDisplay
                     color: Design.accent
                     SequentialAnimation on opacity {
-                        running: root.busy && root.active
+                        running: root.busy && root.active && !Design.reducedMotion
                         loops: Animation.Infinite
                         NumberAnimation {
                             to: 0.4

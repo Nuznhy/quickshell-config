@@ -5,11 +5,16 @@ import QtQuick.Controls
 import QtQuick.Shapes
 import qs.config
 import qs.services.calendar
+import qs.services.calendar as CalendarScripts
 
 FocusScope {
     id: root
     property date today: new Date()
     property bool active: false
+    property bool upcoming: false
+    readonly property bool sharingAgenda: active && upcoming && CalendarFeed.enabled
+    readonly property bool agendaLoading: upcoming ? CalendarAgenda.loading : agenda.loading
+    readonly property string agendaError: upcoming ? CalendarAgenda.errorMessage : agenda.errorMessage
     property date selectedDate: today
     property date displayedMonth: new Date(today.getFullYear(), today.getMonth(), 1)
     readonly property int firstWeekday: Qt.locale().firstDayOfWeek % 7
@@ -17,7 +22,7 @@ FocusScope {
     implicitHeight: Math.max(content.implicitHeight, 350)
     signal dismissed
     property date agendaDate: selectedDate
-    readonly property var dayEvents: agenda.eventsOn(selectedDate)
+    readonly property var dayEvents: upcoming ? CalendarAgenda.events : agenda.eventsOn(selectedDate)
     property string renderedAgenda: ""
     ListModel {
         id: eventModel
@@ -27,7 +32,8 @@ FocusScope {
         return dayEvents.map(event => ({
                     title: event.title,
                     calendar: event.calendar,
-                    timeLabel: event.allDay ? "All day" : Qt.formatDateTime(new Date(event.start), "hh:mm") + " – " + Qt.formatDateTime(new Date(event.end), sameDay(new Date(event.start), new Date(event.end)) ? "hh:mm" : "ddd hh:mm")
+                    location: event.location || "",
+                    timeLabel: (upcoming ? Qt.formatDate(event.allDay ? new Date(event.startDay + "T12:00:00") : new Date(event.start), "ddd, d MMM") + " · " : "") + (event.allDay ? "All day" : Qt.formatDateTime(new Date(event.start), "hh:mm") + " – " + Qt.formatDateTime(new Date(event.end), sameDay(new Date(event.start), new Date(event.end)) ? "hh:mm" : "ddd hh:mm"))
                 }));
     }
     function commitAgenda() {
@@ -44,7 +50,7 @@ FocusScope {
         if (!sameDay(agendaDate, selectedDate))
             eventList.positionViewAtBeginning();
         agendaDate = selectedDate;
-        renderedAgenda = Qt.formatDate(selectedDate, "yyyy-MM-dd") + JSON.stringify(rows);
+        renderedAgenda = Qt.formatDate(selectedDate, "yyyy-MM-dd") + upcoming + JSON.stringify(rows);
     }
     function updateAgenda() {
         if (!active || !CalendarFeed.enabled || CalendarFeed.busy) {
@@ -54,20 +60,27 @@ FocusScope {
             agendaBody.opacity = 1;
             return;
         }
-        const next = Qt.formatDate(selectedDate, "yyyy-MM-dd") + JSON.stringify(agendaRows());
+        const next = Qt.formatDate(selectedDate, "yyyy-MM-dd") + upcoming + JSON.stringify(agendaRows());
         if (next === renderedAgenda)
             return;
         dayTransition.restart();
     }
     onDayEventsChanged: Qt.callLater(updateAgenda)
     onSelectedDateChanged: Qt.callLater(updateAgenda)
+    onUpcomingChanged: {
+        eventList.positionViewAtBeginning();
+        Qt.callLater(updateAgenda);
+    }
+    onSharingAgendaChanged: CalendarAgenda.openPanels += sharingAgenda ? 1 : -1
+    Component.onDestruction: if (sharingAgenda)
+        CalendarAgenda.openPanels--
     SequentialAnimation {
         id: dayTransition
         NumberAnimation {
             target: agendaBody
             property: "opacity"
             to: 0
-            duration: 65
+            duration: Design.motionDuration(65)
             easing.type: Easing.OutQuad
         }
         ScriptAction {
@@ -77,7 +90,7 @@ FocusScope {
             target: agendaBody
             property: "opacity"
             to: 1
-            duration: 115
+            duration: Design.motionDuration(115)
             easing.type: Easing.OutQuad
         }
     }
@@ -85,7 +98,7 @@ FocusScope {
     CalendarEvents {
         id: agenda
         objectName: "calendar-events"
-        active: root.active && CalendarFeed.enabled && !CalendarFeed.busy
+        active: root.active && !root.upcoming && CalendarFeed.enabled && !CalendarFeed.busy
         firstDate: root.dateAt(0)
         endDate: root.dateAt(42)
     }
@@ -100,6 +113,7 @@ FocusScope {
     }
 
     function changeMonth(offset) {
+        upcoming = false;
         const year = displayedMonth.getFullYear();
         const month = displayedMonth.getMonth() + offset;
         const lastDay = new Date(year, month + 1, 0).getDate();
@@ -241,6 +255,7 @@ FocusScope {
                         Accessible.name: Qt.formatDate(cellDate, "dddd, d MMMM yyyy")
                         Accessible.description: isToday ? "Today" : ""
                         onClicked: {
+                            root.upcoming = false;
                             root.selectedDate = cellDate;
                             if (!inMonth)
                                 root.displayedMonth = new Date(cellDate.getFullYear(), cellDate.getMonth(), 1);
@@ -263,7 +278,7 @@ FocusScope {
                             height: 4
                             radius: 2
                             color: dayCell.highlighted ? Design.textOnAccent : Design.accent
-                            visible: CalendarFeed.enabled && agenda.eventsOn(dayCell.cellDate).length > 0
+                            visible: CalendarFeed.enabled && (root.upcoming ? CalendarScripts.CalendarData.eventsOn(CalendarAgenda.events, dayCell.cellDate) : agenda.eventsOn(dayCell.cellDate)).length > 0
                         }
                     }
                 }
@@ -313,32 +328,43 @@ FocusScope {
         x: content.width + Design.space32 + 1
         width: root.width - x
         height: root.height
-        Row {
+        Column {
             id: agendaHeader
             width: parent.width
             spacing: Design.space8
-            Column {
-                width: parent.width - refreshButton.width - parent.spacing
-                spacing: Design.space4
-                UI.Text {
-                    text: "Events"
-                    role: "section"
-                    font.bold: true
-                }
-                UI.Text {
-                    width: parent.width
-                    text: Qt.formatDate(root.agendaDate, "dddd, d MMMM")
-                    elide: Text.ElideRight
-                    role: "label"
-                    color: Design.textSecondary
-                }
+            UI.SegmentedControl {
+                objectName: "calendar-agenda-mode"
+                width: parent.width
+                model: ["Selected day", "Upcoming"]
+                currentIndex: root.upcoming ? 1 : 0
+                onSelected: index => root.upcoming = index === 1
             }
-            CalendarButton {
-                id: refreshButton
-                text: "Refresh"
-                width: 72
-                enabled: !CalendarFeed.busy && !agenda.loading
-                onClicked: agenda.refresh()
+            Row {
+                width: parent.width
+                spacing: Design.space8
+                Column {
+                    width: parent.width - refreshButton.width - parent.spacing
+                    spacing: Design.space4
+                    UI.Text {
+                        text: root.upcoming ? "Upcoming events" : "Events"
+                        role: "section"
+                        font.bold: true
+                    }
+                    UI.Text {
+                        width: parent.width
+                        text: root.upcoming ? "Next 14 days" : Qt.formatDate(root.agendaDate, "dddd, d MMMM")
+                        elide: Text.ElideRight
+                        role: "label"
+                        color: Design.textSecondary
+                    }
+                }
+                CalendarButton {
+                    id: refreshButton
+                    text: "Refresh"
+                    width: 72
+                    enabled: !CalendarFeed.busy && !root.agendaLoading
+                    onClicked: root.upcoming ? CalendarAgenda.refresh() : agenda.refresh()
+                }
             }
         }
         UI.Text {
@@ -347,17 +373,17 @@ FocusScope {
             anchors.topMargin: Design.space8
             width: parent.width
             height: 38
-            text: agenda.loading ? "Updating calendar…" : agenda.errorMessage
+            text: root.agendaLoading ? "Updating calendar…" : root.agendaError
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             elide: Text.ElideRight
             role: "caption"
-            color: agenda.errorMessage ? Design.warning : Design.textSecondary
+            color: root.agendaError ? Design.warning : Design.textSecondary
             HoverHandler {
                 id: statusHover
             }
-            ToolTip.visible: statusHover.hovered && agenda.errorMessage.length > 0
-            ToolTip.text: agenda.errorMessage
+            ToolTip.visible: statusHover.hovered && root.agendaError.length > 0
+            ToolTip.text: root.agendaError
         }
         Item {
             id: agendaBody
@@ -370,9 +396,9 @@ FocusScope {
                 anchors.centerIn: parent
                 width: parent.width - Design.space24
                 horizontalAlignment: Text.AlignHCenter
-                text: "No events on this day"
+                text: CalendarFeed.activeFeeds.length === 0 ? "Enable a calendar in Clock settings" : root.upcoming ? "No upcoming events" : "No events on this day"
                 color: Design.textMuted
-                visible: eventModel.count === 0 && !agenda.loading && !agenda.errorMessage
+                visible: eventModel.count === 0 && !root.agendaLoading && !root.agendaError
             }
             ListView {
                 id: eventList
@@ -389,6 +415,7 @@ FocusScope {
                     required property string title
                     required property string calendar
                     required property string timeLabel
+                    required property string location
                     width: eventList.width - Design.space12
                     height: eventContent.implicitHeight + Design.space24
                     Rectangle {
@@ -413,6 +440,7 @@ FocusScope {
                         UI.Text {
                             width: parent.width
                             text: eventCard.title
+                            textFormat: Text.PlainText
                             wrapMode: Text.WordWrap
                             maximumLineCount: 3
                             elide: Text.ElideRight
@@ -421,6 +449,16 @@ FocusScope {
                         UI.Text {
                             width: parent.width
                             text: eventCard.calendar
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            role: "caption"
+                            color: Design.textSecondary
+                        }
+                        UI.Text {
+                            width: parent.width
+                            text: eventCard.location
+                            textFormat: Text.PlainText
+                            visible: text.length > 0
                             elide: Text.ElideRight
                             role: "caption"
                             color: Design.textSecondary

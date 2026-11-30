@@ -24,8 +24,8 @@ DropdownWidget {
         height: parent.height
         UI.Icon {
             anchors.centerIn: parent
-            text: Notifications.doNotDisturb ? "󰂛" : "󰂚"
-            color: Notifications.doNotDisturb ? Design.barColor("accent") : Design.barColor("text")
+            text: Notifications.silenced ? "󰂛" : "󰂚"
+            color: Notifications.silenced ? Design.barColor("accent") : Design.barColor("text")
             size: Math.round(Theme.fontSize * 1.05)
         }
         Rectangle {

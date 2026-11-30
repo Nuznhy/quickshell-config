@@ -6,6 +6,7 @@ import Quickshell.Io
 
 Singleton {
     id: root
+    property double lastSuccess: 0
     signal indicatorRequested(string kind, int value, bool muted, string label)
     property bool monitoring: false
     property var indicatorBaselines: ({})
@@ -191,6 +192,8 @@ Singleton {
                 try {
                     const result = JSON.parse(text);
                     root.statusError = result.error || "";
+                    if (!root.statusError)
+                        root.lastSuccess = Date.now();
                     // Watcher updates during this request supersede its older
                     // backlight readings, including device additions/removals.
                     const backlights = statusProc.newerBacklights;

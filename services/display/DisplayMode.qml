@@ -9,7 +9,12 @@ Singleton {
     property bool available: false
     property bool mirrored: false
     property string reason: "Checking connected displays…"
-    property string errorMessage: ""
+    property string statusError: ""
+    property string actionError: ""
+    readonly property string errorMessage: statusError || actionError
+    property double lastSuccess: 0
+    property bool refreshQueued: false
+    readonly property int pollInterval: statusError ? 5000 : 60000
     property string laptop: ""
     property var outputs: []
     property bool requestPending: false
@@ -18,17 +23,27 @@ Singleton {
     readonly property string helper: Quickshell.shellPath("scripts/display/display-mode.py")
 
     function run(action) {
-        if (busy)
+        if (requestPending || worker.running) {
+            if (action === "status")
+                refreshQueued = true;
             return;
+        }
         requestPending = true;
+        worker.received = false;
+        worker.succeeded = false;
+        worker.timedOut = false;
         worker.action = action;
         worker.command = ["python3", helper, action];
         worker.running = true;
     }
+    function refresh() {
+        refreshTimer.stop();
+        run("status");
+    }
     function toggle() {
         if (!available || busy)
             return;
-        errorMessage = "";
+        actionError = "";
         run("toggle");
     }
     Component.onCompleted: run("status")
@@ -42,39 +57,63 @@ Singleton {
     Timer {
         id: refreshTimer
         interval: 500
-        onTriggered: root.run("status")
+        onTriggered: root.refresh()
     }
     Timer {
-        interval: 5000
+        interval: root.pollInterval
         repeat: true
         running: true
-        onTriggered: root.run("status")
+        onTriggered: root.refresh()
+    }
+    Timer {
+        interval: worker.action === "status" ? 30000 : 90000
+        running: worker.running
+        onTriggered: {
+            worker.timedOut = true;
+            worker.signal(9);
+        }
     }
     Process {
         id: worker
+        property bool received: false
+        property bool succeeded: false
+        property bool timedOut: false
         property string action: "status"
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
                     const state = JSON.parse(text);
+                    if (!state || typeof state.available !== "boolean")
+                        throw new Error("Invalid display status");
+                    worker.received = true;
+                    worker.succeeded = !state.error;
                     root.available = !!state.available;
                     root.mirrored = !!state.mirrored;
                     root.reason = state.reason || "";
                     root.laptop = state.laptop || "";
                     root.outputs = state.outputs || [];
-                    if (state.error || worker.action === "toggle")
-                        root.errorMessage = state.error || "";
+                    root.statusError = worker.action === "status" ? state.error || "" : "";
+                    if (worker.action !== "status")
+                        root.actionError = state.error || "";
                 } catch (error) {
                     root.available = false;
-                    root.errorMessage = "Could not read display mode.";
+                    root.statusError = "Could not read display mode.";
                 }
             }
         }
         stderr: StdioCollector {}
         onExited: code => {
             root.requestPending = false;
-            if (code !== 0)
-                root.errorMessage = "Display mode helper failed.";
+            if (code !== 0 || !received) {
+                root.available = false;
+                root.statusError = timedOut ? "Display mode helper timed out. Refresh to try again." : "Display mode helper failed.";
+            } else if (succeeded) {
+                root.lastSuccess = Date.now();
+            }
+            if (root.refreshQueued) {
+                root.refreshQueued = false;
+                Qt.callLater(root.refresh);
+            }
         }
     }
 }

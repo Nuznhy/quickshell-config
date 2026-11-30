@@ -1,5 +1,6 @@
 module qs.modules.settings
 BarLayoutEditor 1.0 BarLayoutEditor.qml
+DiagnosticsPage 1.0 DiagnosticsPage.qml
 LockScreenSettings 1.0 LockScreenSettings.qml
 SettingsWindow 1.0 SettingsWindow.qml
 SettingsSearch 1.0 SettingsSearch.js

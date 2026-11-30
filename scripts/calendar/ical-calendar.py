@@ -3,7 +3,9 @@
 import argparse
 from datetime import date, datetime, time, timedelta
 import getpass
+import hashlib
 import json
+import re
 import resource
 import signal
 import ssl
@@ -12,6 +14,7 @@ import unicodedata
 from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_EVENTS = 2000
@@ -54,18 +57,21 @@ def secret_api():
         raise FeedError('Install libsecret and python-gobject, and run GNOME Keyring.') from None
 
 
-def keyring(action, value=None):
+def keyring(action, value=None, slot='default'):
+    if not isinstance(slot, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', slot):
+        raise FeedError('Invalid calendar identifier.')
     secret, schema = secret_api()
+    attributes = dict(ATTRIBUTES, slot=slot)
     try:
         if action == 'store':
-            if not secret.password_store_sync(schema, ATTRIBUTES, secret.COLLECTION_DEFAULT,
+            if not secret.password_store_sync(schema, attributes, secret.COLLECTION_DEFAULT,
                                               'Quickshell private iCalendar feed', value, None):
                 raise RuntimeError
         elif action == 'forget':
-            if not secret.password_clear_sync(schema, ATTRIBUTES, None):
+            if not secret.password_clear_sync(schema, attributes, None):
                 raise FeedError('No unlocked feed was removed. Unlock your keyring, or check that a feed is configured.')
         else:
-            return secret.password_lookup_sync(schema, ATTRIBUTES, None)
+            return secret.password_lookup_sync(schema, attributes, None)
     except FeedError:
         raise
     except Exception:
@@ -122,8 +128,15 @@ def bounds(start, end):
 def event_record(component, name):
     start, end = component.decoded('DTSTART'), component.decoded('DTEND')
     all_day = isinstance(start, date) and not isinstance(start, datetime)
+    occurrence = component.decoded('RECURRENCE-ID', start)
+    # Equivalent instants must match across feeds, regardless of TZID formatting.
+    occurrence_key = str(int(occurrence.timestamp() * 1000)) if isinstance(occurrence, datetime) else occurrence.isoformat()
+    identity = str(component.get('UID', component.get('SUMMARY', ''))) + '\0' + occurrence_key
     record = {'title': plain(component.get('SUMMARY')) or '(Untitled event)',
-              'calendar': name, 'allDay': all_day}
+              'calendar': name, 'allDay': all_day,
+              'id': hashlib.sha256(identity.encode()).hexdigest(),
+              'location': plain(component.get('LOCATION')),
+              'free': str(component.get('TRANSP', '')).upper() == 'TRANSPARENT'}
     if all_day:
         if end <= start:
             end = start + timedelta(days=1)
@@ -185,10 +198,10 @@ def parse_events(data, first, last):
         raise FeedError('Calendar feed is invalid or could not be expanded safely.') from None
 
 
-def snapshot(start, end):
+def snapshot(start, end, slot='default'):
     try:
         first, last = bounds(start, end)
-        url = keyring('lookup')
+        url = keyring('lookup') if slot == 'default' else keyring('lookup', slot=slot)
         if not url:
             raise FeedError('No unlocked iCalendar feed found. Open Settings → Bar layout → Clock settings to save an address, or unlock your keyring.')
         return parse_events(download(url), first, last)
@@ -198,6 +211,38 @@ def snapshot(start, end):
         return {'events': [], 'error': 'Calendar unavailable. Unlock your keyring and check the feed setup.'}
 
 
+def snapshots(start, end, sources):
+    """Fetch independent calendars without letting one failed feed hide the others."""
+    try:
+        bounds(start, end)
+        if not isinstance(sources, list) or len(sources) > 8:
+            raise ValueError
+        if any(not isinstance(source, dict) or not isinstance(source.get('id'), str)
+               or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', source['id']) for source in sources):
+            raise ValueError
+        if len({source['id'] for source in sources}) != len(sources):
+            raise ValueError
+        def read(source):
+            result = snapshot(start, end, source['id'])
+            name = plain(source.get('name'), 100) or 'Calendar'
+            for event in result['events']:
+                event.update(sourceId=source['id'], calendar=name)
+            return result
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            results = list(workers.map(read, sources))
+        events = [event for result in results for event in result['events']]
+        events.sort(key=lambda event: (event.get('startDay', '') if event['allDay'] else
+                                      datetime.fromtimestamp(event['start'] / 1000).strftime('%Y-%m-%d'),
+                                      not event['allDay'], event.get('start', 0), event['title']))
+        errors = [dict(id=source['id'], name=plain(source.get('name'), 100) or 'Calendar', message=result['error'])
+                  for source, result in zip(sources, results) if result['error']]
+        return {'events': events[:MAX_EVENTS], 'errors': errors,
+                'error': ('Some calendars could not be fully loaded. ' + ' '.join(error['name'] + ': ' + error['message'] for error in errors))
+                         if errors else ('Event limit reached; some events are omitted.' if len(events) > MAX_EVENTS else '')}
+    except (FeedError, ValueError, TypeError):
+        return {'events': [], 'errors': [], 'error': 'Invalid calendar sources or date range.'}
+
+
 def manage(stream):
     """Private stdin IPC for the UI; never return the stored URL."""
     try:
@@ -205,10 +250,19 @@ def manage(stream):
         if len(raw) > 20000:
             raise ValueError
         request = json.loads(raw)
+        slot = request.get('slot', 'default')
+        if not isinstance(slot, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', slot):
+            raise ValueError
         if request.get('action') == 'store' and isinstance(request.get('url'), str):
-            keyring('store', validate_url(request['url']))
+            if slot == 'default':
+                keyring('store', validate_url(request['url']))
+            else:
+                keyring('store', validate_url(request['url']), slot=slot)
         elif request.get('action') == 'forget':
-            keyring('forget')
+            if slot == 'default':
+                keyring('forget')
+            else:
+                keyring('forget', slot=slot)
         else:
             raise ValueError
         return {'ok': True, 'error': ''}
@@ -243,6 +297,7 @@ def main():
     fetch = sub.add_parser('events', help='Read events as JSON (no URL argument)')
     fetch.add_argument('start')
     fetch.add_argument('end')
+    fetch.add_argument('--sources', action='store_true', help='Read calendar identifiers and labels from stdin')
     args = parser.parse_args()
     if args.action == 'manage':
         print(json.dumps(manage(sys.stdin)))
@@ -255,7 +310,15 @@ def main():
             resource.setrlimit(kind, (cap, cap))
         signal.signal(signal.SIGALRM, lambda *_: sys.exit(1))
         signal.alarm(40)
-        print(json.dumps(snapshot(args.start, args.end), ensure_ascii=True))
+        if args.sources:
+            try:
+                sources = json.loads(sys.stdin.read(20001))
+            except (ValueError, OSError):
+                sources = None
+            result = snapshots(args.start, args.end, sources)
+        else:
+            result = snapshot(args.start, args.end)
+        print(json.dumps(result, ensure_ascii=True))
         return 0
     try:
         if args.action == 'configure':

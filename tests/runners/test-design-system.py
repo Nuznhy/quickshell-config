@@ -29,6 +29,7 @@ QtObject {
     property var widgetStyle: ConfigScripts.WidgetStyle.defaults()
     function setWidgetStyle(key, value) { widgetStyle = ConfigScripts.WidgetStyle.normalize(Object.assign({}, widgetStyle, {[key]: value})); }
     function resetWidgetStyle() { widgetStyle = ConfigScripts.WidgetStyle.defaults(); }
+    function applyWidgetStylePreset(id) { widgetStyle = ConfigScripts.WidgetStyle.preset(id) || widgetStyle; }
     function save() {}
 }
 ''')
@@ -36,7 +37,7 @@ QtObject {
     write_service_registry(base, 'singleton CalendarFeed 1.0 CalendarFeed.qml\nCalendarEvents 1.0 CalendarEvents.qml\n')
     (base / 'services/calendar/CalendarFeed.qml').write_text('''pragma Singleton
 import QtQuick
-QtObject { property bool enabled: false; property bool busy: false }
+QtObject { property bool enabled: false; property bool busy: false; property var activeFeeds: [] }
 ''')
     (base / 'services/calendar/CalendarEvents.qml').write_text('''import QtQuick
 QtObject {
@@ -49,7 +50,18 @@ QtObject {
     function refresh() {}
 }
 ''')
+    (base / 'services/calendar/CalendarAgenda.qml').write_text('''pragma Singleton
+import QtQuick
+QtObject {
+    property int openPanels: 0
+    property var events: []
+    property bool loading: false
+    property string errorMessage: ""
+    function refresh() {}
+}
+''')
     install_design(base)
+    shutil.copyfile(root / 'services/calendar/CalendarData.js', base / 'services/calendar/CalendarData.js')
     shutil.copyfile(root / 'config/Palettes.js', base / 'config/Palettes.js')
     shutil.copytree(root / 'tools/gallery', base / 'tools/gallery')
     for name in ['ControlSwitch.qml', 'AudioSlider.qml', 'MediaSeekSlider.qml', 'NotificationButton.qml',

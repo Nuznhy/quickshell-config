@@ -26,6 +26,7 @@ Rectangle {
         readonly property string red: Qt.resolvedUrl("red.svg").toString()
         readonly property string blue: Qt.resolvedUrl("blue.svg").toString()
         function init() {
+            Theme.reducedMotion = false;
             wallpaper.ready = true;
             wallpaper.source = "";
             wallpaper.mode = "dark";
@@ -37,6 +38,26 @@ Rectangle {
             wallpaper.source = red;
             tryCompare(wallpaper, "displayedSource", red);
             verify(!wallpaper.transitioning);
+        }
+        function cleanup() {
+            Theme.reducedMotion = false;
+        }
+        function test_reduced_motion_skips_and_settles_transitions() {
+            wallpaper.duration = 10000;
+            wallpaper.source = blue;
+            wallpaper.mode = "light";
+            tryCompare(wallpaper, "transitioning", true);
+            Theme.reducedMotion = true;
+            compare(wallpaper.transitioning, false);
+            compare(wallpaper.displayedSource, blue);
+            wallpaper.source = red;
+            wallpaper.mode = "dark";
+            tryCompare(wallpaper, "displayedSource", red, 1000);
+            verify(!wallpaper.transitioning);
+            compare(wallpaper.pendingIndex, -1);
+            wallpaper.source = "";
+            wallpaper.mode = "light";
+            tryCompare(wallpaper, "hasContent", false, 1000);
         }
         function test_all_random_effects_finish() {
             for (let style = 0; style < 6; style++) {

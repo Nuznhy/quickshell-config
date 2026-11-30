@@ -42,7 +42,7 @@ DropdownWidget {
         rotation: (Theme.barPosition === "left" ? -90 : Theme.barPosition === "right" ? 90 : Theme.barPosition === "bottom" ? 180 : 0) + (root.dropdownOpen ? 180 : 0)
         Behavior on rotation {
             NumberAnimation {
-                duration: 160
+                duration: Design.motionDuration(160)
                 easing.type: Easing.OutCubic
             }
         }
@@ -103,7 +103,7 @@ DropdownWidget {
                         opacity: trayItem.containsMouse ? 1 : 0
                         Behavior on opacity {
                             NumberAnimation {
-                                duration: 120
+                                duration: Design.motionDuration(120)
                             }
                         }
                     }
@@ -116,10 +116,10 @@ DropdownWidget {
                         // Preserve the complete image-provider URL and its search path.
                         source: trayItem.modelData.icon
                         visible: status === Image.Ready
-                        scale: trayItem.containsMouse ? 1.15 : 1
+                        scale: !Design.reducedMotion && trayItem.containsMouse ? 1.15 : 1
                         Behavior on scale {
                             NumberAnimation {
-                                duration: 120
+                                duration: Design.motionDuration(120)
                                 easing.type: Easing.OutCubic
                             }
                         }

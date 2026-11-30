@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import qs.config
 
 Item {
     id: root
@@ -10,6 +11,7 @@ Item {
     // Fade, zoom, then wipes from left/right/top/bottom.
     property int style: 0
     property int duration: 650
+    readonly property bool reducedMotion: Design.reducedMotion
     property size pixelSize: Qt.size(width, height)
     property color backgroundColor: "black"
     readonly property bool hasContent: frontIndex >= 0 || pendingIndex >= 0
@@ -50,7 +52,7 @@ Item {
         errorMessage = "";
         if (target === displayedSource)
             return;
-        animatePending = modeChanged && frontIndex >= 0;
+        animatePending = !reducedMotion && modeChanged && frontIndex >= 0;
         activeStyle = style;
         progress = 0;
         clearing = target === "";
@@ -95,6 +97,13 @@ Item {
         progress = 0;
         if (oldFront >= 0 && oldFront !== frontIndex)
             bufferFor(oldFront).imageSource = "";
+    }
+    onReducedMotionChanged: {
+        if (reducedMotion) {
+            animatePending = false;
+            if (transitioning)
+                finish();
+        }
     }
     onSourceChanged: schedule()
     onModeChanged: schedule()
