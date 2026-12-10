@@ -70,7 +70,7 @@ TestCase {
         info.active = true;
         info.expanded = true;
         tryVerify(() => info.revealProgress > 0 && info.revealProgress < 1);
-        // The popup resizes once at the start of the fade, not on every frame.
+        // The layout resizes once at the start of the fade, not on every frame.
         const expandedHeight = info.implicitHeight;
         verify(expandedHeight > collapsedHeight);
         tryCompare(info, "revealProgress", 1);
@@ -78,7 +78,7 @@ TestCase {
         info.expanded = false;
         compare(SystemInfo.openPanels, 0);
         tryVerify(() => info.revealProgress > 0 && info.revealProgress < 1);
-        compare(info.implicitHeight, expandedHeight);
+        compare(info.implicitHeight, collapsedHeight);
         // A second click reverses the running animation without snapping shut.
         const partial = info.revealProgress;
         info.expanded = true;

@@ -98,6 +98,23 @@ Rectangle {
             center.searchText = "";
             compare(center.groups[0].name, "Mail");
         }
+        function test_motion_fans_stack_and_swipes_cards_away() {
+            Theme.reducedMotion = false;
+            const top = findChild(group("chat"), "notification-group-top");
+            mouseClick(top, top.width / 2, top.height / 2);
+            verify(!group("chat").collapsed);
+            verify(group("chat").reveal < 1);
+            tryCompare(group("chat"), "reveal", 1);
+            mouseClick(findChild(group("chat"), "notification-group-collapse"));
+            verify(!group("chat").collapsed);
+            tryVerify(() => group("chat").collapsed);
+            mouseClick(findChild(group("chat"), "notification-group-clear"));
+            compare(Notifications.history.length, 3);
+            tryCompare(Notifications, "history", [Notifications.entries[1]]);
+            center.clearAll();
+            compare(Notifications.history.length, 1);
+            tryVerify(() => Notifications.history.length === 0);
+        }
         function test_rules_controls_and_navigation() {
             mouseClick(findChild(settings, "notification-allow-urgent"));
             verify(Notifications.rules.allowUrgent);

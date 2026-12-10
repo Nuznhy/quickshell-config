@@ -14,11 +14,47 @@ UI.Card {
     property bool compact: false
     property bool stacked: false
     property int groupCount: 1
+    // 0 tucks the card under its group's stack, 1 leaves it in place.
+    property real reveal: 1
+    property real revealOffset: 0
+    property real swipeProgress: 0
+    property bool dismissAfterSwipe: false
+    readonly property real swipeX: swipeProgress * (width + Design.space24)
+    readonly property int swipeDuration: Design.motionDuration(220)
     implicitHeight: content.implicitHeight + Design.panelPadding * 2
 
     border.color: entry.urgency === 2 ? Design.danger : Design.border
+    opacity: reveal * (1 - swipeProgress)
+    scale: 0.94 + 0.06 * reveal
+    transform: Translate {
+        x: root.swipeX
+        y: root.revealOffset * (1 - root.reveal)
+    }
     signal dismissed
     signal expandRequested
+    signal swipedAway
+
+    function swipeAway(delay) {
+        swipeDelay.duration = delay;
+        swipeOut.restart();
+    }
+    function swipeIn() {
+        swipeProgress = 1;
+        swipeBack.restart();
+    }
+    function dismiss() {
+        if (Design.reducedMotion) {
+            dismissed();
+            return;
+        }
+        dismissAfterSwipe = true;
+        swipeAway(0);
+    }
+    onSwipedAway: {
+        if (dismissAfterSwipe) {
+            dismissed();
+        }
+    }
     activeFocusOnTab: stacked || activeFocus
     Accessible.role: stacked ? Accessible.Button : Accessible.Grouping
     Accessible.name: stacked ? entry.appName + ", " + groupCount + " notifications. Expand group" : entry.summary
@@ -30,6 +66,30 @@ UI.Card {
         expandRequested()
     border.width: activeFocus ? Design.focusWidth : Design.borderWidth
 
+    SequentialAnimation {
+        id: swipeOut
+        PauseAnimation {
+            id: swipeDelay
+        }
+        NumberAnimation {
+            target: root
+            property: "swipeProgress"
+            to: 1
+            duration: root.swipeDuration
+            easing.type: Easing.InCubic
+        }
+        ScriptAction {
+            script: root.swipedAway()
+        }
+    }
+    NumberAnimation {
+        id: swipeBack
+        target: root
+        property: "swipeProgress"
+        to: 0
+        duration: root.swipeDuration
+        easing.type: Easing.OutCubic
+    }
     MouseArea {
         anchors.fill: parent
         enabled: root.stacked
@@ -91,7 +151,7 @@ UI.Card {
                 leftPadding: 0
                 rightPadding: 0
                 Accessible.name: root.toast ? "Dismiss notification" : "Remove from history"
-                onClicked: root.dismissed()
+                onClicked: root.dismiss()
             }
         }
         UI.Text {

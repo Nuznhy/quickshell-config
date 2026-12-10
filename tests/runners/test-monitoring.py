@@ -228,8 +228,9 @@ ShellRoot {
     widget.dropdownOpen = false;
    }
    if (step===3) {
-    if (fixture.resizeCount !== 1 || fixture.actualHeight !== 244 || !resizing.dropdownOpen) {
-     console.error("MONITORING_FAILED unsettled popup resize", fixture.resizeCount, fixture.actualHeight); Qt.quit(); return;
+    // Under a horizontal bar the popup keeps its reserved height; only the surface resizes.
+    if (fixture.resizeCount !== 0 || resizing.surfaceHeight !== 244 || !resizing.dropdownOpen) {
+     console.error("MONITORING_FAILED unsettled popup resize", fixture.resizeCount, resizing.surfaceHeight); Qt.quit(); return;
     }
     resizing.dropdownOpen = false;
     Theme.barPosition="left"; widget.dropdownOpen=true; }

@@ -30,12 +30,70 @@ Item {
     property bool wheelEnabled: false
     property string stemAlignment: "center"  // "left", "center", or "right"
     property alias popupContent: popupLoader.sourceComponent
+    // Popup content is built on first open and kept afterwards.
+    property bool popupLoaded: false
+    // The first open waits for the native popup to take the content size.
+    property bool popupSized: false
+    readonly property real popupTargetWidth: widthToContent ? (popupLoader.item ? popupLoader.item.implicitWidth : 0) + Settings.popupPadding * 2 : popupWidth
+    readonly property real popupTargetHeight: sizeToContent ? (popupLoader.item ? popupLoader.item.implicitHeight : 0) + cardRect.stemHeight + Settings.popupPadding * 2 : popupHeight
+
+    // Layouts can publish intermediate sizes while removing delegates or
+    // showing sections. Only the settled size reaches the popup.
+    property real settledHeight: popupTargetHeight
+    // Resizing a native popup redraws it visibly, so under a horizontal bar it
+    // reserves the free screen height once and only the surface inside animates.
+    // Elsewhere it is resized once per change: before growing and after shrinking.
+    readonly property real reservedHeight: sizeToContent && !Theme.verticalBar ? Math.max(0, (barWindow?.screen?.height ?? 0) - (barWindow?.height ?? 0) - Theme.barTopMargin - 16) : 0
+    property real surfaceHeight: popupTargetHeight
+    property real nativeHeight: Math.max(popupTargetHeight, reservedHeight)
 
     signal opened
     signal rightClicked
     signal wheelScrolled(int delta)
 
     default property alias iconContent: iconContainer.data
+
+    onDropdownOpenChanged: {
+        if (dropdownOpen)
+            popupLoaded = true;
+    }
+    function resizePopup() {
+        if (!popup.visible || !popupSized || Design.reducedMotion) {
+            heightAnimation.stop();
+            surfaceHeight = settledHeight;
+            nativeHeight = Math.max(settledHeight, reservedHeight);
+            settlePopupSize();
+            return;
+        }
+        nativeHeight = Math.max(nativeHeight, settledHeight);
+        heightAnimation.to = settledHeight;
+        heightAnimation.restart();
+    }
+    onSettledHeightChanged: resizePopup()
+    onReservedHeightChanged: resizePopup()
+    Binding {
+        target: root
+        property: "settledHeight"
+        value: root.popupTargetHeight
+        delayed: true
+    }
+    NumberAnimation {
+        id: heightAnimation
+        target: root
+        property: "surfaceHeight"
+        duration: Design.durationNormal
+        easing.type: Easing.OutCubic
+        onFinished: root.nativeHeight = Math.max(root.settledHeight, root.reservedHeight)
+    }
+    function settlePopupSize() {
+        if (popupLoader.status === Loader.Ready && Math.abs(popup.implicitWidth - popupTargetWidth) <= 1 && Math.abs(settledHeight - popupTargetHeight) <= 1 && Math.abs(popup.implicitHeight - nativeHeight) <= 1)
+            popupSized = true;
+    }
+    Timer {
+        interval: 150
+        running: root.dropdownOpen && !root.popupSized
+        onTriggered: root.popupSized = true
+    }
 
     onXChanged: {
         if (dropdownOpen)
@@ -105,7 +163,9 @@ Item {
 
     PopupWindow {
         id: popup
-        visible: popupReveal.presented
+        visible: popupReveal.presented && root.popupSized
+        onImplicitWidthChanged: root.settlePopupSize()
+        onImplicitHeightChanged: root.settlePopupSize()
         anchor.window: root.barWindow
         anchor.adjustment: PopupAdjustment.SlideX | PopupAdjustment.SlideY
         anchor.onAnchoring: {
@@ -115,25 +175,27 @@ Item {
             const placement = PopupScripts.PopupPlacement.position(Theme.barPosition, point.x, point.y, iconContainer.width, iconContainer.height, root.barWindow.width, root.barWindow.height, popup.width, popup.height, root.stemAlignment, cardRect.stemWidth, root.showStem);
             popup.anchor.rect = Qt.rect(placement.x, placement.y, 1, 1);
         }
-        // Layouts can publish intermediate sizes while removing delegates or
-        // showing sections. Commit only the settled size to the native popup.
-        Binding {
-            target: popup
-            property: "implicitWidth"
-            value: root.widthToContent ? (popupLoader.item ? popupLoader.item.implicitWidth : 0) + Settings.popupPadding * 2 : root.popupWidth
-            delayed: true
+        implicitHeight: root.nativeHeight
+        // Clicks beside the surface fall through the reserved area.
+        mask: Region {
+            item: popupReveal
         }
         Binding {
             target: popup
-            property: "implicitHeight"
-            value: root.sizeToContent ? (popupLoader.item ? popupLoader.item.implicitHeight : 0) + cardRect.stemHeight + Settings.popupPadding * 2 : root.popupHeight
+            property: "implicitWidth"
+            value: root.popupTargetWidth
             delayed: true
         }
         color: "transparent"
 
         PopupReveal {
             id: popupReveal
-            anchors.fill: parent
+            // Stay attached to the bar edge while the native popup is taller.
+            width: parent.width
+            height: Math.min(parent.height, root.surfaceHeight)
+            y: Theme.barPosition === "bottom" ? parent.height - height : Theme.verticalBar ? (parent.height - height) / 2 : 0
+            // Content takes its new size before the surface does; never draw it outside.
+            clip: true
             opened: root.dropdownOpen
 
             UI.MenuSurface {
@@ -163,6 +225,8 @@ Item {
 
             Loader {
                 id: popupLoader
+                active: root.popupLoaded || root.dropdownOpen
+                onLoaded: root.settlePopupSize()
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top

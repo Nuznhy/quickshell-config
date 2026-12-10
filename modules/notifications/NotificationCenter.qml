@@ -20,6 +20,18 @@ FocusScope {
     implicitHeight: content.implicitHeight
     signal dismissed
 
+    function clearAll() {
+        if (Design.reducedMotion || groupList.count === 0) {
+            Notifications.clearHistory();
+            return;
+        }
+        let end = 0;
+        for (let index = 0; index < groupList.count; index++) {
+            end = Math.max(end, groupList.itemAt(index).swipeAway(Math.min(index, 4) * 60));
+        }
+        clearTimer.interval = end;
+        clearTimer.restart();
+    }
     function setExpanded(key, value) {
         expandedGroups = Object.assign({}, expandedGroups, {
             [key]: value
@@ -33,7 +45,15 @@ FocusScope {
             forceActiveFocus();
         } else {
             search.clear();
+            if (clearTimer.running) {
+                clearTimer.stop();
+                Notifications.clearHistory();
+            }
         }
+    }
+    Timer {
+        id: clearTimer
+        onTriggered: Notifications.clearHistory()
     }
     Component.onDestruction: {
         if (active) {
@@ -90,7 +110,7 @@ FocusScope {
                 UI.Button {
                     text: "Clear all"
                     enabled: Notifications.history.length > 0
-                    onClicked: Notifications.clearHistory()
+                    onClicked: root.clearAll()
                 }
             }
             UI.Card {
@@ -168,6 +188,7 @@ FocusScope {
                 width: scroll.availableWidth
                 spacing: Design.space16
                 Repeater {
+                    id: groupList
                     model: root.groups
                     NotificationGroup {
                         required property var modelData

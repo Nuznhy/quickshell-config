@@ -43,10 +43,9 @@ UI.ColumnLayout {
     }
     Item {
         Layout.fillWidth: true
-        // Animating height resizes the native popup every frame, which stutters on weaker GPUs.
-        // Resize once at each end and fade the details instead.
-        Layout.preferredHeight: root.revealProgress > 0 ? Design.space8 + details.height : 0
-        clip: true
+        // The drawer animates the resize. The layout changes once and the details
+        // overflow while they fade, so the shrinking drawer wipes them away.
+        Layout.preferredHeight: root.expanded ? Design.space8 + details.height : 0
         visible: root.revealProgress > 0
         enabled: root.expanded
 

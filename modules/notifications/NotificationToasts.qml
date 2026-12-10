@@ -30,6 +30,20 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "quickshell-notifications"
+    // Keys already on screen, so only new toasts slide in when the list rebuilds.
+    property var shownKeys: ({})
+    Connections {
+        target: Notifications
+        function onPopupsChanged() {
+            const shown = {};
+            for (const entry of Notifications.popups) {
+                if (root.shownKeys[entry.key]) {
+                    shown[entry.key] = true;
+                }
+            }
+            root.shownKeys = shown;
+        }
+    }
     UI.ScrollView {
         id: scroll
         anchors.fill: parent
@@ -56,11 +70,10 @@ PanelWindow {
                         if (watcher)
                             watcher.notification.dismiss();
                     }
-                    opacity: 0
-                    Component.onCompleted: opacity = 1
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: Design.motionDuration(160)
+                    Component.onCompleted: {
+                        if (!root.shownKeys[entry.key]) {
+                            root.shownKeys[entry.key] = true;
+                            swipeIn();
                         }
                     }
                 }
