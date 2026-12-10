@@ -1,2 +1,4 @@
 __pycache__/
 *.py[cod]
+.qmlls.ini
+nvim.log

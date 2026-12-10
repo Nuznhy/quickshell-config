@@ -1,3 +1,4 @@
 module qs.services.display
 singleton DesktopTv 1.0 DesktopTv.qml
+DisplayHelper 1.0 DisplayHelper.qml
 singleton DisplayMode 1.0 DisplayMode.qml

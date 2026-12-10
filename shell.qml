@@ -9,6 +9,7 @@ import qs.modules.settings
 import qs.services.appearance
 import qs.services.wallpaper
 import qs.services.calendar
+import qs.services.settings
 
 ShellRoot {
     Component.onCompleted: {
@@ -17,7 +18,11 @@ ShellRoot {
         WallpaperTheme.initialize();
         CalendarAgenda.initialize();
     }
-    SettingsWindow {}
+    LazyLoader {
+        active: ShellSettings.loaded
+
+        SettingsWindow {}
+    }
     Wallpapers {}
     NotificationToasts {}
     OsdOverlay {}

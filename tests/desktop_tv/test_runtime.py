@@ -22,11 +22,11 @@ class RuntimeTests(unittest.TestCase):
             for name in ['config', 'services', 'scripts', 'modules/bar/widgets',
                          'components', 'runtime', 'bin']:
                 (base / name).mkdir(parents=True, exist_ok=True, mode=0o700)
-            for name in ['services/display/DesktopTv.qml', 'scripts/display/desktop-tv.py',
+            for name in ['services/display/DisplayHelper.qml', 'services/display/DesktopTv.qml', 'scripts/display/desktop-tv.py',
                          'modules/bar/widgets/DesktopTvWidget.qml',
                          'components/shared/BarHoverIndicator.qml']:
                 shutil.copyfile(ROOT / name, base / name)
-            write_service_registry(base, 'singleton DesktopTv 1.0 DesktopTv.qml\n')
+            write_service_registry(base, 'DisplayHelper 1.0 DisplayHelper.qml\nsingleton DesktopTv 1.0 DesktopTv.qml\n')
             (base / 'config/qmldir').write_text(
                 'singleton Theme 1.0 Theme.qml\nsingleton Settings 1.0 Settings.qml\n')
             (base / 'config/Theme.qml').write_text('''pragma Singleton

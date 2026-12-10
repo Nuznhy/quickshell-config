@@ -38,6 +38,13 @@ FloatingWindow {
     color: Design.background
     visible: ShellSettings.opened && Theme.ready
     onClosed: ShellSettings.close()
+    Component.onCompleted: {
+        if (ShellSettings.requestedPage >= 0)
+            selectedPage = ShellSettings.requestedPage;
+        ShellSettings.requestedPage = -1;
+        if (visible)
+            Qt.callLater(activate);
+    }
     onVisibleChanged: {
         if (visible)
             Qt.callLater(activate);
@@ -89,6 +96,7 @@ FloatingWindow {
         }
         function onNotificationsRequested() {
             root.selectedPage = 6;
+            ShellSettings.requestedPage = -1;
         }
     }
     Shortcut {

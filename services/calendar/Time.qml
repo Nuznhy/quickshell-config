@@ -5,10 +5,8 @@ import QtQuick
 
 Singleton {
     id: root
-    readonly property date date: clock.date
-    readonly property string time: {
-        Qt.formatDateTime(clock.date, "hh:mm:ss - dddd, d MMMM");
-    }
+    // The clock reports an invalid date until it completes.
+    readonly property date date: isNaN(clock.date) ? new Date() : clock.date
 
     SystemClock {
         id: clock

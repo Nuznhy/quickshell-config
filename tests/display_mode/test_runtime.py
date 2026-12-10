@@ -21,10 +21,10 @@ class RuntimeTests(unittest.TestCase):
             prepare_component_dirs(base)
             for name in ['config', 'services', 'scripts', 'modules/bar/widgets', 'components', 'runtime', 'bin']:
                 (base / name).mkdir(parents=True, exist_ok=True, mode=0o700)
-            for name in ['services/display/DisplayMode.qml', 'scripts/display/display-mode.py',
+            for name in ['services/display/DisplayHelper.qml', 'services/display/DisplayMode.qml', 'scripts/display/display-mode.py',
                          'modules/bar/widgets/DisplayModeWidget.qml', 'components/shared/BarHoverIndicator.qml']:
                 shutil.copyfile(ROOT / name, base / name)
-            write_service_registry(base, 'singleton DisplayMode 1.0 DisplayMode.qml\n')
+            write_service_registry(base, 'DisplayHelper 1.0 DisplayHelper.qml\nsingleton DisplayMode 1.0 DisplayMode.qml\n')
             (base / 'config/qmldir').write_text('singleton Theme 1.0 Theme.qml\nsingleton Settings 1.0 Settings.qml\n')
             (base / 'config/Theme.qml').write_text('''pragma Singleton
 import QtQuick

@@ -18,7 +18,7 @@ def run_shell(body, duration=13, responses=None):
         prepare_service_dirs(base)
         prepare_script_dirs(base)
         (base / 'runtime').mkdir(mode=0o700)
-        for name in ('DisplayMode', 'DesktopTv'):
+        for name in ('DisplayHelper', 'DisplayMode', 'DesktopTv'):
             source = (ROOT / f'services/display/{name}.qml').read_text()
             (base / f'services/display/{name}.qml').write_text(
                 source.replace('import Quickshell.Hyprland\n', ''))
