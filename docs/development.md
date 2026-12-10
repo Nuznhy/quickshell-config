@@ -7,9 +7,9 @@
 Keep related features together across UI, services, scripts, and tests:
 
 ```text
-modules/audio/       Audio panels and controls
-services/audio/      Shared audio state and actions
-scripts/audio/       Runtime command helpers
+modules/network/     Network panels and controls
+services/network/    Shared network state and actions
+scripts/network/     Runtime command helpers
 tests/runners/       Feature test entry points and fixture support
 ```
 

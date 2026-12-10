@@ -20,7 +20,7 @@ UI.ColumnLayout {
             easing.type: Easing.InOutCubic
         }
     }
-    // Include the section gap in the reveal so it cannot jump at either end.
+    // Include the section gap in the details so it appears and disappears with them.
     spacing: 0
     onShowingChanged: {
         SystemInfo.openPanels += showing ? 1 : -1;
@@ -43,7 +43,9 @@ UI.ColumnLayout {
     }
     Item {
         Layout.fillWidth: true
-        Layout.preferredHeight: (Design.space8 + details.height) * root.revealProgress
+        // Animating height resizes the native popup every frame, which stutters on weaker GPUs.
+        // Resize once at each end and fade the details instead.
+        Layout.preferredHeight: root.revealProgress > 0 ? Design.space8 + details.height : 0
         clip: true
         visible: root.revealProgress > 0
         enabled: root.expanded

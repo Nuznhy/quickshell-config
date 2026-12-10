@@ -136,8 +136,9 @@ Singleton {
     }
 
     // Floating-window moves and resizes may only be visible in a geometry snapshot.
+    // Closed previews only need a rare safety net; Hyprland events drive refreshes.
     Timer {
-        interval: root.openPreviews > 0 ? Settings.workspaceInterval : 10000
+        interval: root.openPreviews > 0 ? Settings.workspaceInterval : 60000
         running: true
         repeat: true
         onTriggered: root.requestRefresh()

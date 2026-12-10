@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise audio switching and failed readback without removing confirmed state."""
+"""Exercise the audio service against in-memory nodes instead of a PipeWire server."""
 from pathlib import Path
-from design_test_support import prepare_service_dirs, write_service_registry, prepare_script_dirs
+from design_test_support import prepare_service_dirs
 import os
-import shlex
 import shutil
 import subprocess
 import tempfile
@@ -12,111 +11,107 @@ ROOT = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory(prefix='qs-audio-') as directory:
     base = Path(directory)
     prepare_service_dirs(base)
-    prepare_script_dirs(base)
-    for name in ['services', 'scripts', 'config', 'runtime']:
-        (base / name).mkdir(exist_ok=True, mode=0o700)
+    for name in ['config', 'runtime']:
+        (base / name).mkdir(mode=0o700)
     shutil.copyfile(ROOT / 'services/audio/Audio.qml', base / 'services/audio/Audio.qml')
-    write_service_registry(base, 'singleton Audio 1.0 Audio.qml\n')
+    shutil.copyfile(ROOT / 'services/audio/qmldir', base / 'services/audio/qmldir')
+    shutil.copyfile(ROOT / 'tests/audio/AudioNodes.qml', base / 'services/audio/AudioNodes.qml')
     (base / 'config/qmldir').write_text('singleton Settings 1.0 Settings.qml\n')
     (base / 'config/Settings.qml').write_text('pragma Singleton\nimport QtQuick\nQtObject { property var volumeControlCommand: [] }\n')
-    helper = base / 'scripts/mock.py'
-    helper.write_text('import sys\nfrom pathlib import Path\n(Path(__file__).parent / sys.argv[1]).write_text(sys.argv[2])\n')
-    for name, mode in [('audio-select-output', 'output'), ('audio-select-input', 'input')]:
-        (base / 'scripts/audio' / (name + '.sh')).write_text('exec python3 ' + shlex.quote(str(helper)) + ' ' + mode + ' "$@"\n')
-    shutil.copyfile(ROOT / 'scripts/audio/audio-status.sh', base / 'scripts/audio/audio-status.sh')
-    bindir = base / 'bin'
-    bindir.mkdir()
-    pactl = bindir / 'pactl'
-    pactl.write_text("""#!/usr/bin/env python3
-from pathlib import Path
-import json, sys, time
-base = Path(__file__).resolve().parents[1] / 'scripts'
-def read(name, default):
-    return (base / name).read_text() if (base / name).exists() else default
-def count():
-    return int(read('count', '0'))
-# Like real pactl, print one JSON document without a trailing newline.
-if sys.argv[1:] == ['--format=json', 'info']:
-    print(json.dumps({'default_sink_name': read('output', 'speaker1'), 'default_source_name': read('input', 'mic1')}), end='')
-    sys.exit(0)
-if sys.argv[1:] == ['--format=json', 'list']:
-    snapshot = count() + 1
-    (base / 'count').write_text(str(snapshot))
-    if snapshot == 3:
-        print('temporary read failure')
-        sys.exit(1)
-    level = read('volume', '45%')
-    if snapshot == 4:
-        time.sleep(.5)
-    def device(name): return {'name': name, 'description': name, 'mute': False, 'volume': {'mono': {'value_percent': level}}}
-    print(json.dumps({'sinks': [device('speaker1'), device('speaker2')], 'sources': [device('mic1'), device('mic2')], 'sink_inputs': []}), end='')
-    sys.exit(0)
-assert sys.argv[1:] == ['subscribe']
-if not (base / 'disconnected').exists():
-    while count() < 3:
-        time.sleep(.03)
-    time.sleep(.35)
-    for _ in range(15):
-        print("Event 'change' on sink-input #3", flush=True)
-    while count() < 4:
-        time.sleep(.02)
-    time.sleep(.1)
-    (base / 'volume').write_text('55%')
-    print("Event 'change' on sink #1", flush=True)
-    while count() < 5:
-        time.sleep(.02)
-    for _ in range(10):
-        print("Event 'new' on client #2", flush=True)
-        time.sleep(.12)
-    (base / 'disconnected').touch()
-else:
-    (base / 'volume').write_text('65%')
-    time.sleep(20)
-""")
-    pactl.chmod(0o755)
     (base / 'shell.qml').write_text('''import QtQuick
 import Quickshell
 import qs.services.audio
 ShellRoot {
-    Timer { interval: 12000; running: true; onTriggered: fail("timeout step " + step + " output " + Audio.defaultOutput + " error " + Audio.errorMessage) }
-    property int step: 0
-    property var outputs: null
-    property var microphones: null
-    function fail(message) { console.error("AUDIO_FAILED", message); Qt.quit(); }
-    Timer {
-        interval: 100; running: true; repeat: true
-        onTriggered: {
-            if (Audio.switching || Audio.switchingMicrophone) return;
-            if (step === 0 && Audio.defaultOutput === "speaker1") {
-                outputs = Audio.outputs; microphones = Audio.microphones;
-                Audio.selectOutput("speaker2"); step++; return;
-            }
-            if (step === 1 && Audio.defaultOutput === "speaker2") {
-                Audio.selectMicrophone("mic2"); step++; return;
-            }
-            if (step === 2 && Audio.errorMessage) {
-                if (Audio.outputs !== outputs || Audio.microphones !== microphones || Audio.volumeLevel !== 45 || Audio.defaultMicrophone !== "mic1") {
-                    fail("failed readback cleared confirmed state"); return;
-                }
-                step++; return;
-            }
-            if (step === 3 && Audio.defaultMicrophone === "mic2") {
-                if (Audio.errorMessage || Audio.outputs !== outputs || Audio.microphones !== microphones) { fail("recovery rebuilt device lists"); return; }
-                if (Audio.volumeLevel === 55) step++;
-            }
-            if (step === 4 && Audio.volumeLevel === 65) {
-                console.log("AUDIO_OK"); Qt.quit();
-            }
-        }
+    id: root
+    property var events: []
+    function check(condition, message) { if (!condition) throw new Error(message); }
+    function guarded(step) {
+        try { step(); } catch (error) { console.error("AUDIO_FAILED", error); Qt.quit(); }
     }
+    Connections {
+        target: Audio
+        function onIndicatorRequested(kind, value, muted, label) { root.events.push({kind: kind, value: value, muted: muted}); }
+    }
+    Component.onCompleted: guarded(() => {
+        AudioNodes.apply({
+            sinks: {speaker1: {volume: 45}, speaker2: {volume: 20}}, sources: {mic1: {volume: 50}, mic2: {}},
+            default: "speaker1", defaultSource: "mic1"
+        });
+        check(Audio.available && Audio.microphoneAvailable && Audio.outputs.length === 2 && Audio.microphones.length === 2, "devices");
+        check(Audio.defaultOutput === "speaker1" && Audio.volumeLevel === 45 && Audio.microphoneVolume === 50, "initial levels");
+        check(events.length === 0, "startup must be silent");
+
+        AudioNodes.apply({sinks: {speaker1: {volume: 55}}});
+        check(Audio.volumeLevel === 55 && events.length === 1 && events[0].kind === "volume" && events[0].value === 55, "external volume");
+        AudioNodes.apply({sources: {mic1: {muted: true}}});
+        check(Audio.microphoneMuted && events.length === 2 && events[1].kind === "microphone" && events[1].muted, "external microphone mute");
+        AudioNodes.apply({sources: {mic1: {volume: 60}}});
+        check(Audio.microphoneVolume === 60 && events.length === 2, "microphone level changes are silent");
+
+        Audio.setOutputVolume(200);
+        check(Audio.volumeLevel === 150 && Math.round(AudioNodes.defaultSink.audio.volume * 100) === 150, "output volume clamp");
+        Audio.adjustVolume("-5%");
+        Audio.adjustVolume("-5%");
+        check(Audio.volumeLevel === 140, "scroll steps accumulate");
+        Audio.toggleMute();
+        check(Audio.volumeMuted, "mute");
+        Audio.setMicrophoneVolume(150);
+        check(Audio.microphoneVolume === 100, "microphone clamp");
+        Audio.toggleMicrophoneMute();
+        check(!Audio.microphoneMuted && events.length === 2, "local writes must be silent");
+
+        const outputs = Audio.outputs;
+        AudioNodes.apply({streams: {player: {volume: 30, properties: {"application.name": "Player"}}}});
+        check(Audio.outputs === outputs, "a new stream rebuilt the device list");
+        check(Audio.streams.count === 1 && Audio.streams.get(0).appName === "Player" && Audio.streams.get(0).volume === 30, "stream row");
+        const id = Audio.streams.get(0).streamId;
+        Audio.setStreamVolume(id, 400);
+        Audio.setStreamMuted(id, true);
+        check(Audio.streams.get(0).volume === 150 && Audio.streams.get(0).muted, "stream writes");
+        AudioNodes.apply({streams: {player: {volume: 70}}});
+        check(Audio.streams.get(0).volume === 70, "external stream change");
+        Audio.setStreamVolume(9999, 10);
+        AudioNodes.apply({streams: {player: null}});
+        check(Audio.streams.count === 0, "closed stream");
+
+        Audio.selectOutput("missing");
+        check(!Audio.switching, "unknown device");
+        Audio.selectOutput("speaker2");
+        Audio.selectMicrophone("mic2");
+        check(Audio.defaultOutput === "speaker2" && Audio.defaultMicrophone === "mic2" && !Audio.commandsPending, "switch");
+        check(Audio.volumeLevel === 20 && events.length === 2, "device switch must be silent");
+        later.start();
+    })
+    Timer {
+        id: later
+        interval: 700
+        onTriggered: root.guarded(() => {
+            AudioNodes.apply({sinks: {speaker2: {muted: true}}});
+            root.check(root.events.length === 3 && root.events[2].muted, "external change after local writes");
+            AudioNodes.apply({ready: false});
+            root.check(!Audio.available && !Audio.errorMessage, "a short outage is not reported");
+            outage.start();
+        })
+    }
+    Timer {
+        id: outage
+        interval: 2300
+        onTriggered: root.guarded(() => {
+            root.check(Audio.errorMessage === "Audio server unavailable.", "outage");
+            AudioNodes.apply({ready: true, sinks: {speaker2: {volume: 90}}});
+            root.check(Audio.available && !Audio.errorMessage && Audio.volumeLevel === 90, "recovery");
+            root.check(root.events.length === 3, "recovery must establish a silent baseline");
+            console.log("AUDIO_OK");
+            Qt.quit();
+        })
+    }
+    Timer { interval: 8000; running: true; onTriggered: { console.error("AUDIO_FAILED timeout"); Qt.quit(); } }
 }
 ''')
-    env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software', XDG_RUNTIME_DIR=str(base / 'runtime'),
-               PATH=str(bindir) + os.pathsep + os.environ['PATH'])
+    env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software', XDG_RUNTIME_DIR=str(base / 'runtime'))
     result = subprocess.run(['quickshell', '--path', str(base)], env=env, capture_output=True, text=True, timeout=15)
     output = result.stdout + result.stderr
     assert 'AUDIO_OK' in output and 'AUDIO_FAILED' not in output, output
-    assert (base / 'scripts/count').read_text() == '6', 'unexpected idle or duplicate snapshots'
-    for error in ['ReferenceError', 'TypeError', 'Binding loop', 'Unable to assign']:
+    for error in ['ReferenceError', 'TypeError', 'Binding loop', 'Unable to assign', 'no signal']:
         assert error not in output, output
-    print('PASS: audio switching, readback failure, coalesced events, mid-read updates, idle and reconnect')
+    print('PASS: audio levels, indicators, local writes, streams, device switch, outage and recovery')

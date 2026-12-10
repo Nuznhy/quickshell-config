@@ -12,13 +12,8 @@ Item {
     property bool searching: false
     readonly property bool collapsed: group.entries.length > 1 && !expanded && !searching
     implicitHeight: content.implicitHeight
+    // No height animation: it would resize the native popup on every frame.
     clip: true
-    Behavior on implicitHeight {
-        NumberAnimation {
-            duration: Design.durationNormal
-            easing.type: Easing.OutCubic
-        }
-    }
     signal expansionRequested(bool value)
 
     UI.ColumnLayout {

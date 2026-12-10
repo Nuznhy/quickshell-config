@@ -12,13 +12,13 @@ SPEC.loader.exec_module(dependencies)
 
 class DependencyTests(unittest.TestCase):
     def test_missing_tools_are_individual_results(self):
-        with patch.object(dependencies.shutil, 'which', side_effect=lambda name: '/bin/pactl' if name == 'pactl' else None):
+        with patch.object(dependencies.shutil, 'which', side_effect=lambda name: '/bin/nmcli' if name == 'nmcli' else None):
             with patch.object(dependencies.importlib.util, 'find_spec', return_value=None):
                 rows = {row['name']: row for row in dependencies.snapshot()['dependencies']}
-        self.assertTrue(rows['pactl']['available'])
+        self.assertTrue(rows['nmcli']['available'])
         self.assertFalse(rows['hyprsunset']['available'])
         self.assertFalse(rows['icalendar']['available'])
-        self.assertEqual(rows['pactl']['feature'], 'Audio')
+        self.assertEqual(rows['nmcli']['feature'], 'Network')
 
     def test_module_lookup_failure_keeps_other_results(self):
         with patch.object(dependencies.shutil, 'which', return_value=None):

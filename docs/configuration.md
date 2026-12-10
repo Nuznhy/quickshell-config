@@ -49,7 +49,7 @@ Feature panels show their own service errors.
 
 Changes apply across screens and save automatically. Device names, command
 choices, and polling defaults live in [config/Settings.qml](../config/Settings.qml).
-The audio widget listens for PulseAudio changes and refreshes when it reconnects.
+The audio widget follows PipeWire directly and recovers when the server reconnects.
 With multiple media players open, use the selector in the media popup. The bar
 and playback controls follow your choice until that player closes.
 The layout widget shows the active xkb layout code, such as `US` or `DE`, and

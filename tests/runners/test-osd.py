@@ -4,17 +4,12 @@ from pathlib import Path
 from design_test_support import prepare_service_dirs, prepare_script_dirs
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def device(name, value):
-    return dict(name=name, description=name, mute=False, volume={'mono': {'value_percent': f'{value}%'}})
 
 
 with tempfile.TemporaryDirectory(prefix='qs-osd-') as directory:
@@ -25,15 +20,11 @@ with tempfile.TemporaryDirectory(prefix='qs-osd-') as directory:
         shutil.copytree(ROOT / folder, base / folder, dirs_exist_ok=True)
     shutil.copyfile(ROOT / 'tests/osd/shell.qml', base / 'shell.qml')
     shutil.copyfile(ROOT / 'tests/osd/backend_mock.py', base / 'mock.py')
-    (base / 'bin').mkdir()
-    shutil.copyfile(ROOT / 'scripts/audio/audio-status.sh', base / 'scripts/audio/audio-status.sh')
-    pactl = base / 'bin/pactl'
-    pactl.write_text('#!/bin/sh\nexec python3 ' + shlex.quote(str(base / 'mock.py')) + ' pactl "$@"\n')
-    pactl.chmod(0o700)
+    # Audio runs against in-memory nodes; the test drives them over IPC.
+    shutil.copyfile(ROOT / 'tests/audio/AudioNodes.qml', base / 'services/audio/AudioNodes.qml')
     (base / 'scripts/brightness/brightness.py').write_text(
         'import runpy, sys\nsys.argv.insert(1, "brightness")\nrunpy.run_path(' + repr(str(base / 'mock.py')) + ', run_name="__main__")\n')
-    env = dict(os.environ, QS_OSD_TEST_DIR=str(base), QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software',
-               PATH=str(base / 'bin') + os.pathsep + os.environ['PATH'])
+    env = dict(os.environ, QS_OSD_TEST_DIR=str(base), QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software')
     for key in ('XDG_RUNTIME_DIR', 'XDG_STATE_HOME', 'XDG_CACHE_HOME'):
         location = base / key.lower()
         location.mkdir(mode=0o700)
@@ -49,10 +40,10 @@ with tempfile.TemporaryDirectory(prefix='qs-osd-') as directory:
     def load(name):
         return json.loads((base / (name + '.json')).read_text())
 
-    audio = dict(default='speaker', defaultSource='mic', sinks=[device('speaker', 40), device('headphones', 20)], sources=[device('mic', 50)], inputs=[])
+    audio = dict(default='speaker', defaultSource='mic', sinks=dict(speaker=dict(volume=40), headphones=dict(volume=20)),
+                 sources=dict(mic=dict(volume=50)))
     brightness = dict(displays=[dict(id='ddc:1', name='External', connection='DP-1', supported=True, value=40),
                                dict(id='backlight:panel', name='Built-in', connection='panel', supported=True, value=50)])
-    save('audio', audio)
     save('brightness', brightness)
 
     def ipc(method, *args):
@@ -75,6 +66,9 @@ with tempfile.TemporaryDirectory(prefix='qs-osd-') as directory:
             time.sleep(.06)
         raise AssertionError(f'Timed out: {last}\n{(base / "run.log").read_text()}')
 
+    def audio_changed(**patch):
+        ipc('audio', json.dumps(patch))
+
     def changed(name, update):
         state = load(name)
         update(state)
@@ -83,13 +77,15 @@ with tempfile.TemporaryDirectory(prefix='qs-osd-') as directory:
     with (base / 'run.log').open('w') as log:
         process = subprocess.Popen(['quickshell', '-p', str(base), '--no-color'], env=env, stdout=log, stderr=log)
         try:
+            wait_for(lambda s: True)  # the shell answers IPC
+            audio_changed(**audio)
             wait_for(lambda s: s['output'] == 'speaker' and len(s['displays']) == 2 and not s['busy'])
             assert snapshot()['events'] == [], 'startup must be silent'
-            changed('audio', lambda s: s['sinks'][0]['volume']['mono'].update(value_percent='55%'))
+            audio_changed(sinks=dict(speaker=dict(volume=55)))
             wait_for(lambda s: len(s['events']) == 1 and s['events'][0]['value'] == 55)
-            changed('audio', lambda s: s['sources'][0].update(mute=True))
+            audio_changed(sources=dict(mic=dict(muted=True)))
             wait_for(lambda s: len(s['events']) == 2 and s['events'][-1]['kind'] == 'microphone' and s['events'][-1]['muted'])
-            changed('audio', lambda s: s['sources'][0].update(mute=False))
+            audio_changed(sources=dict(mic=dict(muted=False)))
             wait_for(lambda s: len(s['events']) == 3 and not s['events'][-1]['muted'])
             ipc('clear')
             ipc('volume', 75)
@@ -99,19 +95,15 @@ with tempfile.TemporaryDirectory(prefix='qs-osd-') as directory:
             wait_for(lambda s: s['microphoneMuted'] and not s['busy'])
             time.sleep(.2)
             assert snapshot()['events'] == [], 'shell audio controls must be silent'
-            changed('audio', lambda s: s.update(failWrite=True))
-            ipc('volume', 80)
-            wait_for(lambda s: s['audioError'] and s['volume'] == 75 and not s['busy'])
-            assert snapshot()['events'] == [], 'failed write recovery must be silent'
-            changed('audio', lambda s: s.update(failWrite=False, failRead=True))
+            audio_changed(ready=False)
             wait_for(lambda s: s['audioError'] == 'Audio server unavailable.')
-            changed('audio', lambda s: (s.update(failRead=False), s['sinks'][0]['volume']['mono'].update(value_percent='90%')))
+            audio_changed(ready=True, sinks=dict(speaker=dict(volume=90)))
             wait_for(lambda s: s['volume'] == 90 and not s['audioError'])
-            assert snapshot()['events'] == [], 'read recovery must establish a silent baseline'
-            changed('audio', lambda s: s.update(default='headphones'))
+            assert snapshot()['events'] == [], 'recovery must establish a silent baseline'
+            audio_changed(default='headphones')
             wait_for(lambda s: s['output'] == 'headphones')
             assert snapshot()['events'] == [], 'default device switch must be silent'
-            print('PASS: audio external changes, microphone mute, local writes, failures and device switch')
+            print('PASS: audio external changes, microphone mute, local writes, outage and device switch')
 
             assert ipc('adjust', 5, 'DP-1') == 'true'
             wait_for(lambda s: s['events'] and s['events'][-1]['value'] == 45 and not s['busy'])
@@ -194,7 +186,7 @@ with tempfile.TemporaryDirectory(prefix='qs-osd-') as directory:
             (base / 'brightness-read-paused').unlink()
             wait_for(lambda s: not s['busy'])
             assert len(snapshot()['displays']) == 1, 'stale discovery must not restore a removed backlight'
-            assert snapshot()['events'] == [], 'device removal must be silent'
+            assert snapshot()['events'] == [], f'device removal must be silent: {snapshot()["events"]}'
             print('PASS: backlight watcher, no idle DDC polling, local suppression, freshness and removal')
 
             ipc('present', 'volume', 125, 'false')

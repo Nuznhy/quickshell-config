@@ -7,8 +7,7 @@ import shutil
 
 COMMANDS = (
     ('hyprctl', 'Displays'),
-    ('pactl', 'Audio'),
-    ('jq', 'Audio'),
+    ('jq', 'Workspaces'),
     ('nmcli', 'Network'),
     ('nm-connection-editor', 'Advanced network settings'),
     ('cliphist', 'Clipboard'),

@@ -3,81 +3,136 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.config
+import qs.services.audio
 
 Singleton {
     id: root
     property double lastSuccess: 0
     signal indicatorRequested(string kind, int value, bool muted, string label)
     property var indicatorBaselines: ({})
-    property var silentDevices: ({})
+    property var silentUntil: ({})
 
-    // Compare confirmed snapshots, never optimistic slider values.
+    readonly property var sink: AudioNodes.defaultSink
+    readonly property var source: AudioNodes.defaultSource
+    readonly property string defaultOutput: sink?.name ?? ""
+    readonly property string defaultMicrophone: source?.name ?? ""
+    property var outputs: []
+    property var microphones: []
+    property int volumeLevel: 0
+    property bool volumeMuted: false
+    property int microphoneVolume: 0
+    property bool microphoneMuted: false
+    property string errorMessage: ""
+    property alias streams: streamModel
+    property string pendingOutput: ""
+    property string pendingMicrophone: ""
+    readonly property bool switching: pendingOutput !== ""
+    readonly property bool switchingMicrophone: pendingMicrophone !== ""
+    readonly property bool commandsPending: switching || switchingMicrophone
+    readonly property bool available: AudioNodes.ready && outputs.some(output => output.name === defaultOutput)
+    readonly property bool microphoneAvailable: AudioNodes.ready && microphones.some(source => source.name === defaultMicrophone)
+
+    // Show an indicator only for a change this shell did not make on an unchanged device.
     function observeIndicator(kind, device, value, muted, label) {
         const previous = indicatorBaselines[kind];
-        const key = kind + ":" + device;
-        if (device && previous && previous.device === device && !silentDevices[key] && (previous.muted !== muted || (kind === "volume" && previous.value !== value))) {
+        // shortcut: local writes are recognised by time, not by matching echoes; revisit if the server answers slower than this.
+        const local = Date.now() < (silentUntil[kind] || 0);
+        if (device && previous && previous.device === device && !local && (previous.muted !== muted || (kind === "volume" && previous.value !== value)))
             indicatorRequested(kind, value, muted, label);
-        }
         indicatorBaselines[kind] = device ? {
             device: device,
             value: value,
             muted: muted
         } : null;
-        delete silentDevices[key];
     }
 
-    property int volumeLevel: 0
-    property bool volumeMuted: false
-    property var outputs: []
-    property string defaultOutput: ""
-    property var microphones: []
-    property string defaultMicrophone: ""
-    property int microphoneVolume: 0
-    property bool microphoneMuted: false
-    property var pendingDeviceCommands: []
-    property string errorMessage: ""
-    property alias streams: streamModel
-    property var pendingStreamCommands: []
-    property int audioRevision: 0
-    property bool refreshPending: false
-    readonly property bool commandsPending: deviceCommandProc.running || streamCommandProc.running || pendingDeviceCommands.length > 0 || pendingStreamCommands.length > 0 || switching || switchingMicrophone
-    readonly property bool switching: switchProc.running
-    readonly property bool switchingMicrophone: microphoneProc.running
-    readonly property bool available: outputs.some(output => output.name === defaultOutput)
-    readonly property bool microphoneAvailable: microphones.some(source => source.name === defaultMicrophone)
+    function usable(node) {
+        return AudioNodes.ready && !!node && node.ready && !!node.audio;
+    }
+
+    function percent(node) {
+        return Math.round(node.audio.volume * 100);
+    }
+
+    function syncOutput() {
+        const ready = usable(sink);
+        if (ready) {
+            volumeLevel = percent(sink);
+            volumeMuted = sink.audio.muted;
+            lastSuccess = Date.now();
+        }
+        observeIndicator("volume", ready ? sink.name : "", volumeLevel, volumeMuted, "Volume");
+        // Compare the node: the name binding may update after this handler.
+        if (pendingOutput && pendingOutput === sink?.name) {
+            pendingOutput = "";
+            outputTimeout.stop();
+        }
+    }
+
+    function syncMicrophone() {
+        const ready = usable(source);
+        if (ready) {
+            microphoneVolume = percent(source);
+            microphoneMuted = source.audio.muted;
+        }
+        observeIndicator("microphone", ready ? source.name : "", microphoneVolume, microphoneMuted, "Microphone");
+        if (pendingMicrophone && pendingMicrophone === source?.name) {
+            pendingMicrophone = "";
+            microphoneTimeout.stop();
+        }
+    }
+
+    function describe(nodes) {
+        return nodes.map(node => ({
+                    name: node.name,
+                    description: node.description || node.nickname || node.name
+                }));
+    }
+
+    function syncDevices() {
+        // A starting or stopping stream republishes the node lists; keep device buttons.
+        const sinks = describe(AudioNodes.sinks);
+        if (JSON.stringify(sinks) !== JSON.stringify(outputs))
+            outputs = sinks;
+        const sources = describe(AudioNodes.sources);
+        if (JSON.stringify(sources) !== JSON.stringify(microphones))
+            microphones = sources;
+    }
 
     ListModel {
         id: streamModel
     }
 
-    function updateStreams(inputs) {
-        const ids = inputs.map(input => input.index);
+    function streamIndex(id) {
+        for (let i = 0; i < streamModel.count; ++i) {
+            if (streamModel.get(i).streamId === id)
+                return i;
+        }
+        return -1;
+    }
+
+    function syncStreams() {
+        const nodes = AudioNodes.streams.filter(node => node.audio);
+        const ids = nodes.map(node => AudioNodes.streamId(node));
         for (let i = streamModel.count - 1; i >= 0; --i) {
             if (!ids.includes(streamModel.get(i).streamId))
                 streamModel.remove(i);
         }
-        inputs.forEach(input => {
-            const properties = input.properties || {};
-            const channels = Object.values(input.volume || {});
+        nodes.forEach(node => {
+            const properties = node.properties || {};
             const row = {
-                streamId: input.index,
+                streamId: AudioNodes.streamId(node),
                 appName: properties["application.name"] || properties["application.process.binary"] || "Audio application",
                 iconName: properties["application.icon_name"] || "",
                 desktopId: properties["application.desktop"] || properties["application.id"] || "",
                 binaryName: properties["application.process.binary"] || "",
                 mediaName: properties["media.name"] || "",
-                volume: channels.length ? Math.round(channels.reduce((sum, channel) => sum + parseInt(channel.value_percent, 10), 0) / channels.length) : 0,
-                muted: !!input.mute,
-                writable: input.has_volume !== false && input.volume_writable !== false && channels.length > 0
+                volume: percent(node),
+                muted: node.audio.muted,
+                writable: true
             };
-            let index = -1;
-            for (let i = 0; i < streamModel.count; ++i) {
-                if (streamModel.get(i).streamId === input.index) {
-                    index = i;
-                    break;
-                }
-            }
-            // Updating roles in place preserves sliders while playback state is polled.
+            const index = streamIndex(AudioNodes.streamId(node));
+            // Updating roles in place preserves sliders while a stream changes.
             if (index < 0)
                 streamModel.append(row);
             else
@@ -85,63 +140,36 @@ Singleton {
         });
     }
 
-    function streamCommand(id, action, value) {
-        let exists = false;
-        for (let i = 0; i < streamModel.count; ++i) {
-            if (streamModel.get(i).streamId === id)
-                exists = true;
-        }
-        if (!exists)
-            return;
-        audioRevision++;
-        enqueue(pendingStreamCommands, ["pactl", action, String(id), value]);
-        errorMessage = "";
-        runNextStreamCommand();
+    function streamNode(id) {
+        return AudioNodes.streams.find(node => AudioNodes.streamId(node) === id && node.audio) || null;
     }
 
     function setStreamVolume(id, value) {
-        if (!Number.isFinite(value))
+        const node = streamNode(id);
+        if (!node || !Number.isFinite(value))
             return;
-        const volume = Math.round(Math.max(0, Math.min(150, value)));
-        for (let i = 0; i < streamModel.count; ++i) {
-            if (streamModel.get(i).streamId === id)
-                streamModel.setProperty(i, "volume", volume);
-        }
-        streamCommand(id, "set-sink-input-volume", volume + "%");
+        errorMessage = "";
+        node.audio.volume = Math.round(Math.max(0, Math.min(150, value))) / 100;
     }
 
     function setStreamMuted(id, muted) {
-        streamCommand(id, "set-sink-input-mute", muted ? "1" : "0");
-    }
-
-    function runNextStreamCommand() {
-        if (streamCommandProc.running || !pendingStreamCommands.length)
+        const node = streamNode(id);
+        if (!node)
             return;
-        streamCommandProc.command = pendingStreamCommands.shift();
-        streamCommandProc.running = true;
+        errorMessage = "";
+        node.audio.muted = muted;
     }
 
-    Process {
-        id: streamCommandProc
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0)
-                root.errorMessage = "Could not change application audio. The stream may have closed.";
-            Qt.callLater(() => {
-                root.runNextStreamCommand();
-                root.refresh();
-            });
-        }
-    }
-
-    // Exit handlers defer this until Process.running has settled.
     function refresh() {
-        if (statusProc.running || commandsPending) {
-            refreshPending = true;
-            return;
-        }
-        refreshPending = false;
-        statusProc.revision = audioRevision;
-        statusProc.running = true;
+        syncDevices();
+        syncOutput();
+        syncMicrophone();
+        syncStreams();
+    }
+
+    function markLocal(kind) {
+        silentUntil[kind] = Date.now() + 500;
+        errorMessage = "";
     }
 
     function adjustVolume(delta) {
@@ -151,213 +179,160 @@ Singleton {
     }
 
     function toggleMute() {
-        if (available)
-            deviceCommand("set-sink-mute", defaultOutput, "toggle");
+        if (!available)
+            return;
+        markLocal("volume");
+        sink.audio.muted = !sink.audio.muted;
     }
 
     function setOutputVolume(value) {
         if (!available || !Number.isFinite(value))
             return;
+        markLocal("volume");
         volumeLevel = Math.round(Math.max(0, Math.min(150, value)));
-        deviceCommand("set-sink-volume", defaultOutput, volumeLevel + "%");
+        sink.audio.volume = volumeLevel / 100;
     }
 
     function setMicrophoneVolume(value) {
         if (!microphoneAvailable || !Number.isFinite(value))
             return;
+        markLocal("microphone");
         microphoneVolume = Math.round(Math.max(0, Math.min(100, value)));
-        deviceCommand("set-source-volume", defaultMicrophone, microphoneVolume + "%");
+        source.audio.volume = microphoneVolume / 100;
     }
 
     function toggleMicrophoneMute() {
-        if (microphoneAvailable)
-            deviceCommand("set-source-mute", defaultMicrophone, "toggle");
-    }
-
-    function deviceCommand(action, device, value) {
-        silentDevices[(action.startsWith("set-source-") ? "microphone:" : "volume:") + device] = true;
-        audioRevision++;
-        enqueue(pendingDeviceCommands, ["pactl", action, device, value]);
-        errorMessage = "";
-        runNextDeviceCommand();
-    }
-
-    function enqueue(queue, command) {
-        // Replace unsent volume requests for the same target; preserve mute toggles.
-        if (command[1].endsWith("-volume")) {
-            for (let i = queue.length - 1; i >= 0; --i) {
-                if (queue[i][1] === command[1] && queue[i][2] === command[2]) {
-                    queue[i] = command;
-                    return;
-                }
-            }
-        }
-        queue.push(command);
-    }
-
-    function runNextDeviceCommand() {
-        if (deviceCommandProc.running || !pendingDeviceCommands.length)
+        if (!microphoneAvailable)
             return;
-        deviceCommandProc.command = pendingDeviceCommands.shift();
-        deviceCommandProc.running = true;
+        markLocal("microphone");
+        source.audio.muted = !source.audio.muted;
     }
 
     function selectOutput(name) {
-        if (switching || !outputs.some(output => output.name === name))
+        const node = AudioNodes.sinks.find(sink => sink.name === name);
+        if (switching || !node || name === defaultOutput)
             return;
-        audioRevision++;
         errorMessage = "";
-        switchProc.command = ["bash", Quickshell.shellPath("scripts/audio/audio-select-output.sh"), name];
-        switchProc.running = true;
+        pendingOutput = name;
+        outputTimeout.restart();
+        AudioNodes.setDefaultSink(node);
+    }
+
+    function selectMicrophone(name) {
+        const node = AudioNodes.sources.find(source => source.name === name);
+        if (switchingMicrophone || !node || name === defaultMicrophone)
+            return;
+        errorMessage = "";
+        pendingMicrophone = name;
+        microphoneTimeout.restart();
+        AudioNodes.setDefaultSource(node);
     }
 
     function openControl() {
         volumeControlProc.running = true;
     }
 
-    function selectMicrophone(name) {
-        if (switchingMicrophone || name === defaultMicrophone || !microphones.some(source => source.name === name))
-            return;
-        audioRevision++;
-        errorMessage = "";
-        microphoneProc.command = ["bash", Quickshell.shellPath("scripts/audio/audio-select-input.sh"), name];
-        microphoneProc.running = true;
-    }
+    onSinkChanged: syncOutput()
+    onSourceChanged: syncMicrophone()
 
-    Process {
-        id: statusProc
-        property int revision: 0
-        command: ["bash", Quickshell.shellPath("scripts/audio/audio-status.sh")]
-        onExited: {
-            if (root.refreshPending || revision !== root.audioRevision)
-                Qt.callLater(root.refresh);
+    Connections {
+        target: AudioNodes
+        function onSinksChanged() {
+            root.syncDevices();
         }
-        stdout: StdioCollector {
-            onStreamFinished: {
-                // Never apply a snapshot begun before a write or while writes are queued.
-                if (statusProc.revision !== root.audioRevision || root.commandsPending)
-                    return;
-                try {
-                    // Line 1 is `pactl info`, line 2 is `pactl list`.
-                    const [info, list] = text.trim().split(/\n+/).map(line => JSON.parse(line));
-                    const data = {
-                        default: info.default_sink_name || "",
-                        defaultSource: info.default_source_name || "",
-                        sinks: list.sinks,
-                        inputs: list.sink_inputs,
-                        sources: list.sources
-                    };
-                    root.updateStreams(data.inputs || []);
-                    var devices = data.sinks.map(sink => ({
-                                name: sink.name,
-                                description: sink.description || sink.name
-                            }));
-                    // Avoid rebuilding device buttons on every volume poll.
-                    if (JSON.stringify(devices) !== JSON.stringify(root.outputs))
-                        root.outputs = devices;
-                    root.defaultOutput = data.default;
-                    const monitors = data.sinks.map(sink => sink.monitor_source);
-                    const microphones = (data.sources || []).filter(source => !monitors.includes(source.name) && !source.name.endsWith(".monitor") && source.properties?.["device.class"] !== "monitor").map(source => ({
-                                name: source.name,
-                                description: source.description || source.name
-                            }));
-                    if (JSON.stringify(microphones) !== JSON.stringify(root.microphones))
-                        root.microphones = microphones;
-                    root.defaultMicrophone = data.defaultSource || "";
-                    const microphone = (data.sources || []).find(source => source.name === root.defaultMicrophone);
-                    root.microphoneMuted = microphone ? !!microphone.mute : false;
-                    const micChannels = Object.values(microphone?.volume || {});
-                    root.microphoneVolume = micChannels.length ? Math.round(micChannels.reduce((sum, channel) => sum + parseInt(channel.value_percent, 10), 0) / micChannels.length) : 0;
-                    var active = data.sinks.find(sink => sink.name === data.default);
-                    root.volumeMuted = active ? active.mute : false;
-                    var channels = active ? Object.values(active.volume) : [];
-                    root.volumeLevel = channels.length ? Math.round(channels.reduce((sum, channel) => sum + parseInt(channel.value_percent, 10), 0) / channels.length) : 0;
-                    root.observeIndicator("volume", root.available ? root.defaultOutput : "", root.volumeLevel, root.volumeMuted, "Volume");
-                    root.observeIndicator("microphone", root.microphoneAvailable ? root.defaultMicrophone : "", root.microphoneVolume, root.microphoneMuted, "Microphone");
-                    root.lastSuccess = Date.now();
-                    readRetry.stop();
-                    if (root.errorMessage === "Audio server unavailable.")
-                        root.errorMessage = "";
-                } catch (error) {
-                    // A failed check is not a device-removal event. Keep the last
-                    // confirmed controls until a successful snapshot replaces them.
-                    root.indicatorBaselines = ({});
-                    root.errorMessage = "Audio server unavailable.";
-                    readRetry.restart();
+        function onSourcesChanged() {
+            root.syncDevices();
+        }
+        function onStreamsChanged() {
+            root.syncStreams();
+        }
+        function onReadyChanged() {
+            if (AudioNodes.ready && root.errorMessage === "Audio server unavailable.")
+                root.errorMessage = "";
+            root.refresh();
+        }
+    }
+    Connections {
+        target: root.sink
+        function onReadyChanged() {
+            root.syncOutput();
+        }
+    }
+    Connections {
+        target: root.sink?.audio ?? null
+        function onVolumesChanged() {
+            root.syncOutput();
+        }
+        function onMutedChanged() {
+            root.syncOutput();
+        }
+    }
+    Connections {
+        target: root.source
+        function onReadyChanged() {
+            root.syncMicrophone();
+        }
+    }
+    Connections {
+        target: root.source?.audio ?? null
+        function onVolumesChanged() {
+            root.syncMicrophone();
+        }
+        function onMutedChanged() {
+            root.syncMicrophone();
+        }
+    }
+    Instantiator {
+        model: AudioNodes.streams
+        QtObject {
+            id: stream
+            required property var modelData
+            property Connections node: Connections {
+                target: stream.modelData
+                function onReadyChanged() {
+                    root.syncStreams();
+                }
+                function onPropertiesChanged() {
+                    root.syncStreams();
+                }
+            }
+            property Connections audio: Connections {
+                target: stream.modelData.audio
+                function onVolumesChanged() {
+                    root.syncStreams();
+                }
+                function onMutedChanged() {
+                    root.syncStreams();
                 }
             }
         }
     }
 
-    Process {
-        id: switchProc
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0)
-                root.errorMessage = "Could not switch all audio. Check sound settings.";
-            Qt.callLater(root.refresh);
+    Timer {
+        // PipeWire connects within milliseconds; report only a lasting outage.
+        interval: 2000
+        running: !AudioNodes.ready
+        onTriggered: root.errorMessage = "Audio server unavailable."
+    }
+    Timer {
+        id: outputTimeout
+        interval: 3000
+        onTriggered: {
+            root.pendingOutput = "";
+            root.errorMessage = "Could not switch audio output. Check sound settings.";
         }
     }
-
+    Timer {
+        id: microphoneTimeout
+        interval: 3000
+        onTriggered: {
+            root.pendingMicrophone = "";
+            root.errorMessage = "Could not switch the microphone. Check sound settings.";
+        }
+    }
     Process {
         id: volumeControlProc
         command: Settings.volumeControlCommand
     }
-
-    Process {
-        id: microphoneProc
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0)
-                root.errorMessage = "Could not switch all microphone audio. Check sound settings.";
-            Qt.callLater(root.refresh);
-        }
-    }
-
-    Process {
-        id: deviceCommandProc
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0)
-                root.errorMessage = "Could not change device audio. The device may have disconnected.";
-            Qt.callLater(() => {
-                root.runNextDeviceCommand();
-                root.refresh();
-            });
-        }
-    }
-
-    Timer {
-        id: eventRefresh
-        interval: 100
-        onTriggered: root.refresh()
-    }
-    Timer {
-        id: readRetry
-        interval: 5000
-        onTriggered: root.refresh()
-    }
-    Process {
-        id: subscription
-        command: ["pactl", "subscribe"]
-        environment: ({LC_ALL: "C"})
-        running: true
-        onStarted: eventRefresh.start()
-        onRunningChanged: {
-            if (!running)
-                root.indicatorBaselines = ({});
-        }
-        stdout: SplitParser {
-            onRead: data => {
-                // Snapshot commands create client events of their own.
-                if (/ on (server|sink|source|sink-input|card) #/.test(data) && !eventRefresh.running)
-                    eventRefresh.start();
-            }
-        }
-        stderr: SplitParser { onRead: data => {} }
-    }
-    Timer {
-        interval: 5000
-        running: !subscription.running
-        repeat: true
-        onTriggered: subscription.running = true
-    }
-    Component.onCompleted: eventRefresh.start()
+    Component.onCompleted: refresh()
 }

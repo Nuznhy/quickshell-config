@@ -3,8 +3,8 @@
 [Home](../README.md) · [Configuration](configuration.md) · [Development](development.md)
 
 Run the shell on Linux inside a Hyprland session with Quickshell, Qt 6, and a
-working session D-Bus. Audio requires a PulseAudio-compatible server, such as
-PipeWire with `pipewire-pulse`.
+working session D-Bus. Audio requires PipeWire with a session manager such as
+WirePlumber.
 
 ## Arch Linux packages
 
@@ -13,11 +13,10 @@ Install the core runtime:
 ```sh
 sudo pacman -S --needed quickshell hyprland qt6-base qt6-declarative qt6-wayland \
   qt6-svg qt6-imageformats ttf-jetbrains-mono-nerd fontconfig hicolor-icon-theme \
-  adwaita-icon-theme bash coreutils grep procps-ng jq python libpulse pavucontrol
+  adwaita-icon-theme bash coreutils grep procps-ng jq python pipewire wireplumber pavucontrol
 ```
 
-Keep your existing audio server. A new PipeWire setup also needs `pipewire`,
-`pipewire-pulse`, and `wireplumber`.
+`pavucontrol` and other PulseAudio applications also need `pipewire-pulse`.
 
 Install the packages for the features you use:
 

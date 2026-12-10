@@ -1,4 +1,4 @@
-"""Isolated audio and brightness commands for OSD integration checks."""
+"""Isolated brightness commands for OSD integration checks."""
 import json
 import os
 from pathlib import Path
@@ -23,36 +23,7 @@ def main():
         temporary.replace(target)
 
 
-    if mode == 'pactl':
-        if args == ['subscribe']:
-            previous = None
-            while True:
-                current = (base / 'audio.json').stat().st_mtime_ns
-                if current != previous:
-                    print("Event 'change' on server #1", flush=True)
-                    previous = current
-                time.sleep(.03)
-        elif args[0] == '--format=json':
-            state = read('audio')
-            if state.get('failRead'):
-                print('broken snapshot')
-            elif args == ['--format=json', 'info']:
-                print(json.dumps(dict(default_sink_name=state['default'], default_source_name=state['defaultSource'])), end='')
-            else:
-                print(json.dumps(dict(sinks=state['sinks'], sources=state['sources'], sink_inputs=state['inputs'])), end='')
-        else:
-            state = read('audio')
-            if state.get('failWrite'):
-                sys.exit(1)
-            action, name, value = args
-            collection = 'sources' if action.startswith('set-source') else 'sinks'
-            item = next(item for item in state[collection] if item['name'] == name)
-            if action.endswith('volume'):
-                item['volume']['mono']['value_percent'] = value
-            elif action.endswith('mute'):
-                item['mute'] = not item['mute']
-            write('audio', state)
-    elif mode == 'brightness':
+    if mode == 'brightness':
         action = args[0] if args else 'discover'
         with (base / 'brightness-calls.jsonl').open('a') as log:
             log.write(json.dumps(dict(action=action, time=time.monotonic(), args=args)) + '\n')

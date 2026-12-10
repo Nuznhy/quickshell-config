@@ -82,6 +82,9 @@ ShellRoot {
         function discover(): void {
             Brightness.refresh();
         }
+        function audio(patch: string): void {
+            AudioNodes.apply(JSON.parse(patch));
+        }
         function volume(value: int): void {
             Audio.setOutputVolume(value);
         }
