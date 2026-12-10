@@ -20,38 +20,38 @@ with tempfile.TemporaryDirectory(prefix='qs-audio-') as directory:
     (base / 'config/qmldir').write_text('singleton Settings 1.0 Settings.qml\n')
     (base / 'config/Settings.qml').write_text('pragma Singleton\nimport QtQuick\nQtObject { property var volumeControlCommand: [] }\n')
     helper = base / 'scripts/mock.py'
-    helper.write_text('''import json, sys, time
-from pathlib import Path
-base = Path(__file__).parent
-mode = sys.argv[1]
-if mode != 'status':
-    (base / mode).write_text(sys.argv[2])
-    sys.exit(0)
-count = int((base / 'count').read_text()) + 1 if (base / 'count').exists() else 1
-(base / 'count').write_text(str(count))
-if count == 3:
-    print('temporary read failure')
-    sys.exit(1)
-level = (base / 'volume').read_text() if (base / 'volume').exists() else '45%'
-if count == 4:
-    time.sleep(.5)
-def device(name): return {'name': name, 'description': name, 'mute': False, 'volume': {'mono': {'value_percent': level}}}
-print(json.dumps({'sinks': [device('speaker1'), device('speaker2')], 'sources': [device('mic1'), device('mic2')],
- 'default': (base / 'output').read_text() if (base / 'output').exists() else 'speaker1',
- 'defaultSource': (base / 'input').read_text() if (base / 'input').exists() else 'mic1', 'inputs': []}))
-''')
-    for name, mode in [('audio-status', 'status'), ('audio-select-output', 'output'), ('audio-select-input', 'input')]:
+    helper.write_text('import sys\nfrom pathlib import Path\n(Path(__file__).parent / sys.argv[1]).write_text(sys.argv[2])\n')
+    for name, mode in [('audio-select-output', 'output'), ('audio-select-input', 'input')]:
         (base / 'scripts/audio' / (name + '.sh')).write_text('exec python3 ' + shlex.quote(str(helper)) + ' ' + mode + ' "$@"\n')
+    shutil.copyfile(ROOT / 'scripts/audio/audio-status.sh', base / 'scripts/audio/audio-status.sh')
     bindir = base / 'bin'
     bindir.mkdir()
     pactl = bindir / 'pactl'
     pactl.write_text("""#!/usr/bin/env python3
 from pathlib import Path
-import sys, time
-assert sys.argv[1:] == ['subscribe']
+import json, sys, time
 base = Path(__file__).resolve().parents[1] / 'scripts'
+def read(name, default):
+    return (base / name).read_text() if (base / name).exists() else default
 def count():
-    return int((base / 'count').read_text()) if (base / 'count').exists() else 0
+    return int(read('count', '0'))
+# Like real pactl, print one JSON document without a trailing newline.
+if sys.argv[1:] == ['--format=json', 'info']:
+    print(json.dumps({'default_sink_name': read('output', 'speaker1'), 'default_source_name': read('input', 'mic1')}), end='')
+    sys.exit(0)
+if sys.argv[1:] == ['--format=json', 'list']:
+    snapshot = count() + 1
+    (base / 'count').write_text(str(snapshot))
+    if snapshot == 3:
+        print('temporary read failure')
+        sys.exit(1)
+    level = read('volume', '45%')
+    if snapshot == 4:
+        time.sleep(.5)
+    def device(name): return {'name': name, 'description': name, 'mute': False, 'volume': {'mono': {'value_percent': level}}}
+    print(json.dumps({'sinks': [device('speaker1'), device('speaker2')], 'sources': [device('mic1'), device('mic2')], 'sink_inputs': []}), end='')
+    sys.exit(0)
+assert sys.argv[1:] == ['subscribe']
 if not (base / 'disconnected').exists():
     while count() < 3:
         time.sleep(.03)

@@ -26,10 +26,10 @@ with tempfile.TemporaryDirectory(prefix='qs-osd-') as directory:
     shutil.copyfile(ROOT / 'tests/osd/shell.qml', base / 'shell.qml')
     shutil.copyfile(ROOT / 'tests/osd/backend_mock.py', base / 'mock.py')
     (base / 'bin').mkdir()
-    for path, mode in [('bin/pactl', 'pactl'), ('scripts/audio/audio-status.sh', 'audio')]:
-        target = base / path
-        target.write_text('#!/bin/sh\nexec python3 ' + shlex.quote(str(base / 'mock.py')) + ' ' + mode + ' "$@"\n')
-        target.chmod(0o700)
+    shutil.copyfile(ROOT / 'scripts/audio/audio-status.sh', base / 'scripts/audio/audio-status.sh')
+    pactl = base / 'bin/pactl'
+    pactl.write_text('#!/bin/sh\nexec python3 ' + shlex.quote(str(base / 'mock.py')) + ' pactl "$@"\n')
+    pactl.chmod(0o700)
     (base / 'scripts/brightness/brightness.py').write_text(
         'import runpy, sys\nsys.argv.insert(1, "brightness")\nrunpy.run_path(' + repr(str(base / 'mock.py')) + ', run_name="__main__")\n')
     env = dict(os.environ, QS_OSD_TEST_DIR=str(base), QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software',

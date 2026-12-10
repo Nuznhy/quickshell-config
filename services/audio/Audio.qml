@@ -238,7 +238,15 @@ Singleton {
                 if (statusProc.revision !== root.audioRevision || root.commandsPending)
                     return;
                 try {
-                    var data = JSON.parse(text);
+                    // Line 1 is `pactl info`, line 2 is `pactl list`.
+                    const [info, list] = text.trim().split(/\n+/).map(line => JSON.parse(line));
+                    const data = {
+                        default: info.default_sink_name || "",
+                        defaultSource: info.default_source_name || "",
+                        sinks: list.sinks,
+                        inputs: list.sink_inputs,
+                        sources: list.sources
+                    };
                     root.updateStreams(data.inputs || []);
                     var devices = data.sinks.map(sink => ({
                                 name: sink.name,

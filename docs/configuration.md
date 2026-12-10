@@ -52,8 +52,10 @@ choices, and polling defaults live in [config/Settings.qml](../config/Settings.q
 The audio widget listens for PulseAudio changes and refreshes when it reconnects.
 With multiple media players open, use the selector in the media popup. The bar
 and playback controls follow your choice until that player closes.
-If you pin a keyboard with `keyboardName`, the layout widget shows `--` while
-that device is disconnected.
+The layout widget shows the active xkb layout code, such as `US` or `DE`, and
+updates on layout switches. If you pin a keyboard with `keyboardName`, it shows
+`--` while that device is disconnected; plugged-in keyboards appear within
+`keyboardInterval`.
 UI kit authoring is covered in [UI kits](ui-kits.md).
 
 The quick settings panel includes Night Shift, theme mode, DND, and system

@@ -240,8 +240,9 @@ Singleton {
         }
         Component.onCompleted: root.refresh()
     }
+    // Closed: nmcli monitor drives refreshes; this only catches silent IP/DNS changes.
     Timer {
-        interval: root.openPanels > 0 ? 2500 : 10000
+        interval: root.openPanels > 0 ? 2500 : 60000
         running: true
         repeat: true
         onTriggered: root.refresh()

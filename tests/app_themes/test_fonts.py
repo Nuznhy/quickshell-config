@@ -161,7 +161,8 @@ class FontTests(unittest.TestCase):
         conf.write_text('<fontconfig><include>/etc/fonts/fonts.conf</include>'
                         + fonts.fontconfig(family, 'sans-serif').split('<fontconfig>')[1])
         output = subprocess.check_output(['fc-match', '-f', '%{family[0]}', 'sans-serif'], text=True,
-                                         env=dict(os.environ, FONTCONFIG_FILE=str(conf)))
+                                         env=dict(os.environ, FONTCONFIG_FILE=str(conf),
+                                                  XDG_CONFIG_HOME=str(self.home)))
         self.assertEqual(output, family)
 
     @unittest.skipUnless(shutil.which('foot'), 'Foot unavailable')

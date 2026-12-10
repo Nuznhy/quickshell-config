@@ -30,6 +30,7 @@ Install the packages for the features you use:
 | Night Shift | `hyprsunset` |
 | Lock and sleep | `hyprlock`, `hypridle` |
 | Battery limits and power profiles | `polkit` and a session authentication agent; supported hardware |
+| Instant battery updates | optional `upower`; without it the battery widget refreshes every 30 seconds |
 | System information and updates | `pciutils`, `pacman-contrib` |
 | Water cooler | `liquidctl` |
 | Monitoring | `btop` and a terminal; NVIDIA metrics also use the installed driver's `nvidia-smi` |

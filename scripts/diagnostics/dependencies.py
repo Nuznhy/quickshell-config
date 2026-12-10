@@ -22,6 +22,7 @@ COMMANDS = (
     ('hypridle', 'Lock and sleep'),
     ('loginctl', 'Power actions'),
     ('pkexec', 'Battery settings'),
+    ('upower', 'Instant battery updates'),
     ('lspci', 'System information'),
     ('checkupdates', 'Repository updates'),
     ('liquidctl', 'Water cooler'),

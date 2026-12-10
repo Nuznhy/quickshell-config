@@ -11,16 +11,6 @@ Singleton {
     property string kbName: ""
     property int eventRevision: 0
 
-    function setLayout(name) {
-        const layout = name.toLowerCase();
-        if (layout.includes("ukrainian"))
-            layoutName = "ua";
-        else if (layout.includes("english"))
-            layoutName = "en";
-        else
-            layoutName = name.substring(0, 2);
-    }
-
     function handleLayoutEvent(data) {
         const separator = data.indexOf(",");
         if (separator < 1)
@@ -29,9 +19,10 @@ Singleton {
         const layout = data.substring(separator + 1);
         if (!layout || (Settings.keyboardName && keyboard !== Settings.keyboardName))
             return;
+        // The event names the keymap, not the layout code, so read the code from a snapshot.
         eventRevision++;
         kbName = keyboard;
-        setLayout(layout);
+        refresh();
     }
 
     function applyDevices(devices) {
@@ -47,7 +38,9 @@ Singleton {
             return;
         }
         kbName = keyboard.name;
-        setLayout(keyboard.active_keymap || "--");
+        const code = (keyboard.layout || "").split(",")[keyboard.active_layout_index];
+        // Older Hyprland omits layout fields; use the keymap name instead.
+        layoutName = (code || "").trim() || (keyboard.active_keymap || "--").substring(0, 2).toLowerCase();
     }
 
     function refresh() {
@@ -81,6 +74,11 @@ Singleton {
         property int revision: 0
         command: ["hyprctl", "devices", "-j"]
         Component.onCompleted: root.refresh()
+        // An event during this fetch skipped its own refresh; fetch again for it.
+        onExited: {
+            if (revision !== root.eventRevision)
+                root.refresh();
+        }
         stdout: StdioCollector {
             onStreamFinished: {
                 // A snapshot started before an event must not overwrite the newer layout.

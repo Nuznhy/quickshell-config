@@ -10,7 +10,8 @@ QtObject {
     // Empty follows the active keyboard; set a device name to pin the widget.
     readonly property string keyboardName: ""
     readonly property int statsInterval: 2000
-    readonly property int keyboardInterval: 2000
+    // Layout switches arrive as Hyprland events; this poll only catches keyboard hotplug.
+    readonly property int keyboardInterval: 10000
     readonly property int workspaceInterval: 500
     readonly property var volumeControlCommand: ["pavucontrol"]
 }

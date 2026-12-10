@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.UPower
 import qs.config
 
 Singleton {
@@ -19,6 +20,8 @@ Singleton {
     property string message: ""
     property string actionKind: ""
     readonly property bool changing: action.running
+    readonly property bool active: openPanels > 0 || (BarLayout.ready && BarLayout.isEnabled("battery"))
+    readonly property bool upowerReady: UPower.displayDevice.ready
     readonly property bool present: batteries.length > 0
     readonly property bool charging: batteries.some(b => b.status === "Charging")
     readonly property real percent: {
@@ -34,6 +37,10 @@ Singleton {
     function refresh() {
         if (!status.running && !changing)
             status.running = true;
+    }
+    function handleUpowerChange() {
+        if (active)
+            upowerDebounce.restart();
     }
     function setLimit(id, value) {
         if (changing)
@@ -108,9 +115,30 @@ Singleton {
             Qt.callLater(root.refresh);
         }
     }
+    Connections {
+        target: UPower
+        function onOnBatteryChanged() {
+            root.handleUpowerChange();
+        }
+    }
+    Connections {
+        target: UPower.displayDevice
+        function onStateChanged() {
+            root.handleUpowerChange();
+        }
+        function onPercentageChanged() {
+            root.handleUpowerChange();
+        }
+    }
     Timer {
-        interval: root.openPanels > 0 ? 10000 : 30000
-        running: root.openPanels > 0 || (BarLayout.ready && BarLayout.isEnabled("battery"))
+        id: upowerDebounce
+        interval: 500
+        onTriggered: root.refresh()
+    }
+    Timer {
+        // UPower pushes plug and charge changes; polling still catches estimates, limits, and profiles.
+        interval: root.openPanels > 0 ? 10000 : root.upowerReady ? 120000 : 30000
+        running: root.active
         repeat: true
         onTriggered: root.refresh()
     }

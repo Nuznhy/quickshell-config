@@ -32,6 +32,14 @@ def main():
                     print("Event 'change' on server #1", flush=True)
                     previous = current
                 time.sleep(.03)
+        elif args[0] == '--format=json':
+            state = read('audio')
+            if state.get('failRead'):
+                print('broken snapshot')
+            elif args == ['--format=json', 'info']:
+                print(json.dumps(dict(default_sink_name=state['default'], default_source_name=state['defaultSource'])), end='')
+            else:
+                print(json.dumps(dict(sinks=state['sinks'], sources=state['sources'], sink_inputs=state['inputs'])), end='')
         else:
             state = read('audio')
             if state.get('failWrite'):
@@ -44,9 +52,6 @@ def main():
             elif action.endswith('mute'):
                 item['mute'] = not item['mute']
             write('audio', state)
-    elif mode == 'audio':
-        state = read('audio')
-        print('broken snapshot' if state.get('failRead') else json.dumps(state))
     elif mode == 'brightness':
         action = args[0] if args else 'discover'
         with (base / 'brightness-calls.jsonl').open('a') as log:
