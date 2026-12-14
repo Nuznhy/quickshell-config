@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.config
+import qs.services.quicksettings
 import qs.services.settings
 import qs.components.popup
 import qs.modules.quicksettings
@@ -18,7 +19,8 @@ DropdownWidget {
         height: parent.height
         SettingsIcon {
             anchors.centerIn: parent
-            color: root.dropdownOpen || ShellSettings.opened ? Design.barColor("accent") : Design.barColor("text")
+            // Keep awake stays visible after the panel closes.
+            color: QuickControls.keepAwake ? Design.barColor("warning") : root.dropdownOpen || ShellSettings.opened ? Design.barColor("accent") : Design.barColor("text")
         }
     }
     popupContent: QuickSettings {

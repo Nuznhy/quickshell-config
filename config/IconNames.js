@@ -19,6 +19,7 @@ const glyphs = {
     "volume-muted": "󰖁",
     "microphone": "󰍬",
     "microphone-muted": "󰍭",
+    "camera": "󰄀",
     "headphones": "󰋋",
     "network-wired": "󰈀",
     "network-wireless": "󰤨",

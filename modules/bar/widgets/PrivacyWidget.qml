@@ -4,7 +4,7 @@ import qs.components.ui as UI
 import qs.config
 import qs.services.audio
 
-// Shown only while an application captures the microphone or the screen.
+// Shown only while an application captures the microphone, a camera, or the screen.
 Item {
     id: root
     visible: Privacy.active
@@ -21,11 +21,17 @@ Item {
     Grid {
         id: icons
         anchors.centerIn: parent
-        columns: Theme.verticalBar ? 1 : 2
+        columns: Theme.verticalBar ? 1 : 3
         spacing: Design.space8
         UI.Icon {
             visible: Privacy.microphoneApps.length > 0
             name: "microphone"
+            size: Theme.fontSize
+            color: Design.barColor("warning")
+        }
+        UI.Icon {
+            visible: Privacy.cameraApps.length > 0
+            name: "camera"
             size: Theme.fontSize
             color: Design.barColor("warning")
         }

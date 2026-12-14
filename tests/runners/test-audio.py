@@ -85,8 +85,8 @@ ShellRoot {
         AudioNodes.apply({videoSources: {camera: {properties: {"media.role": "Camera"}}, screencast: {}},
             links: [{source: "camera", target: {"application.name": "Camera app"}}, {source: "screencast", target: {"application.process.binary": "obs"}},
                 {source: "mic1", target: {}}]});
-        check(Privacy.screenApps.join() === "obs" && Privacy.microphoneApps.join() === "an application", "screen capture");
-        check(Privacy.summary === "Microphone in use by an application; Screen captured by obs", "combined summary");
+        check(Privacy.screenApps.join() === "obs" && Privacy.cameraApps.join() === "Camera app" && Privacy.microphoneApps.join() === "an application", "camera and screen capture");
+        check(Privacy.summary === "Microphone in use by an application; Camera in use by Camera app; Screen captured by obs", "combined summary");
         AudioNodes.apply({links: []});
         check(!Privacy.active, "captures ended");
 

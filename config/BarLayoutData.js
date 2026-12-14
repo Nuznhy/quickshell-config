@@ -6,7 +6,7 @@ var widgets = [
     { id: "tray", label: "System tray", section: "start", source: "widgets/Tray.qml" },
     { id: "media", label: "Media", section: "start", source: "widgets/MediaWidget.qml" },
     { id: "clock", label: "Clock", section: "center", source: "widgets/Clock.qml", settings: true },
-    { id: "privacy", label: "Microphone and screen capture", section: "end", source: "widgets/PrivacyWidget.qml" },
+    { id: "privacy", label: "Microphone, camera, and screen capture", section: "end", source: "widgets/PrivacyWidget.qml" },
     { id: "cpu", label: "CPU", section: "end", source: "widgets/Cpu.qml" },
     { id: "memory", label: "Memory", section: "end", source: "widgets/Memory.qml" },
     { id: "monitoring", label: "PC monitoring", section: "end", source: "widgets/MonitoringWidget.qml", settings: true, disabledByDefault: true },

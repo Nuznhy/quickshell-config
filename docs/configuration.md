@@ -60,8 +60,9 @@ Feature panels show their own service errors.
 Changes apply across screens and save automatically. Device names, command
 choices, and polling defaults live in [config/Settings.qml](../config/Settings.qml).
 The audio widget follows PipeWire directly and recovers when the server reconnects.
-The privacy indicator appears only while an application records from a microphone
-or captures the screen; hover it for the application names.
+The privacy indicator appears only while an application records from a microphone,
+uses a camera through PipeWire, or captures the screen; hover it for the
+application names. Cameras opened directly, without PipeWire, are not detected.
 With multiple media players open, use the selector in the media popup. The bar
 and playback controls follow your choice until that player closes.
 The layout widget shows the active xkb layout code, such as `US` or `DE`, and
@@ -72,8 +73,8 @@ UI kit authoring is covered in [UI kits](ui-kits.md).
 
 The quick settings panel includes Night Shift, theme mode, DND, keep awake,
 power profiles where the firmware exposes them, and system information. Keep
-awake stops idle dimming, locking, and suspend while a bar is shown, and turns
-off when the shell restarts. Hardware features depend on the device and its drivers. Battery
+awake stops idle dimming, locking, and suspend while a bar is shown, colors the
+settings icon as a warning, and turns off when the shell restarts. Hardware features depend on the device and its drivers. Battery
 charge limits and firmware power profiles may require polkit authorization;
 limits can reset after reboot.
 
