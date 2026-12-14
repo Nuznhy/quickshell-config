@@ -7,6 +7,7 @@ import qs.modules.notifications
 import qs.modules.wallpaper
 import qs.modules.settings
 import qs.services.appearance
+import qs.services.bar
 import qs.services.wallpaper
 import qs.services.calendar
 import qs.services.settings
@@ -27,11 +28,17 @@ ShellRoot {
     NotificationToasts {}
     OsdOverlay {}
     Variants {
+        id: bars
         model: Quickshell.screens
 
         Bar {
             required property var modelData
             assignedScreen: modelData
         }
+    }
+    Binding {
+        target: BarPopups
+        property: "bars"
+        value: bars.instances
     }
 }

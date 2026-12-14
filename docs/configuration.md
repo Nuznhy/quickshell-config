@@ -10,6 +10,16 @@ quickshell ipc -p ~/.config/quickshell call settings open
 
 The same IPC target accepts `close` and `toggle`.
 
+To open bar popups from the keyboard, add [Hyprland bindings](../integrations/hyprland/popups.lua)
+for the widgets you use. Each toggles on the focused monitor's bar and takes
+keyboard focus; widget names are the ids in [BarLayoutData.js](../config/BarLayoutData.js).
+
+```sh
+quickshell ipc -p ~/.config/quickshell call bar toggle clipboard
+```
+
+The command returns `false` for hidden widgets and widgets without a popup.
+
 ## Settings
 
 - **Appearance:** choose a UI kit, palette, light/dark mode, [fonts](#fonts), and settings icon.
@@ -50,6 +60,8 @@ Feature panels show their own service errors.
 Changes apply across screens and save automatically. Device names, command
 choices, and polling defaults live in [config/Settings.qml](../config/Settings.qml).
 The audio widget follows PipeWire directly and recovers when the server reconnects.
+The privacy indicator appears only while an application records from a microphone
+or captures the screen; hover it for the application names.
 With multiple media players open, use the selector in the media popup. The bar
 and playback controls follow your choice until that player closes.
 The layout widget shows the active xkb layout code, such as `US` or `DE`, and
@@ -58,8 +70,10 @@ updates on layout switches. If you pin a keyboard with `keyboardName`, it shows
 `keyboardInterval`.
 UI kit authoring is covered in [UI kits](ui-kits.md).
 
-The quick settings panel includes Night Shift, theme mode, DND, and system
-information. Hardware features depend on the device and its drivers. Battery
+The quick settings panel includes Night Shift, theme mode, DND, keep awake,
+power profiles where the firmware exposes them, and system information. Keep
+awake stops idle dimming, locking, and suspend while a bar is shown, and turns
+off when the shell restarts. Hardware features depend on the device and its drivers. Battery
 charge limits and firmware power profiles may require polkit authorization;
 limits can reset after reboot.
 

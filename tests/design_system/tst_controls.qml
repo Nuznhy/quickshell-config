@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls as C
 import QtTest
 import qs.components.ui as UI
 import qs.components.shared

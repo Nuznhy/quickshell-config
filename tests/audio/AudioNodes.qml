@@ -2,13 +2,15 @@ pragma Singleton
 import QtQuick
 import Quickshell
 
-// In-memory stand-in for the PipeWire nodes used by Audio.qml.
+// In-memory stand-in for the PipeWire nodes used by Audio.qml and Privacy.qml.
 Singleton {
     id: root
     property bool ready: true
     property var sinks: []
     property var sources: []
     property var streams: []
+    property var videoSources: []
+    property var links: []
     property var defaultSink: null
     property var defaultSource: null
     property int nextId: 1
@@ -23,7 +25,7 @@ Singleton {
         defaultSource = node;
     }
     function find(name) {
-        return sinks.concat(sources, streams).find(node => node.name === name) || null;
+        return sinks.concat(sources, streams, videoSources).find(node => node.name === name) || null;
     }
     function create(name, state) {
         return nodeComponent.createObject(root, {
@@ -33,10 +35,10 @@ Singleton {
             properties: state.properties || {}
         });
     }
-    // Apply a patch: {ready, default, defaultSource, sinks: {name: {volume, muted}}, sources, streams}.
-    // A null entry removes that node.
+    // Apply a patch: {ready, default, defaultSource, sinks: {name: {volume, muted}}, sources, streams, videoSources,
+    // links: [{source: name, target: properties of the consuming node}]}. A null entry removes that node.
     function apply(patch) {
-        for (const kind of ["sinks", "sources", "streams"]) {
+        for (const kind of ["sinks", "sources", "streams", "videoSources"]) {
             let nodes = root[kind].slice();
             for (const [name, state] of Object.entries(patch[kind] || {})) {
                 let node = nodes.find(item => item.name === name);
@@ -54,6 +56,13 @@ Singleton {
             if (nodes.length !== root[kind].length)
                 root[kind] = nodes;
         }
+        if (patch.links !== undefined)
+            links = patch.links.map(link => ({
+                        source: find(link.source),
+                        target: create("", {
+                            properties: link.target
+                        })
+                    }));
         if (patch.default !== undefined)
             defaultSink = find(patch.default);
         if (patch.defaultSource !== undefined)

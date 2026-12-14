@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.components.shared
 import qs.components.ui as UI
-import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
@@ -20,6 +19,14 @@ Item {
     onPopupOpenChanged: {
         outputDropdown.expanded = false;
         microphoneDropdown.expanded = false;
+    }
+    // Shared by the trigger click and the bar's keyboard entry point.
+    function togglePopup() {
+        const shouldOpen = !volumeWidget.popupOpen;
+        volumeWidget.QsWindow.window?.closeAllPopups();
+        volumeWidget.popupOpen = shouldOpen;
+        if (shouldOpen)
+            Audio.refresh();
     }
 
     Connections {
@@ -67,11 +74,7 @@ Item {
                 Audio.toggleMute();
                 return;
             }
-            const shouldOpen = !volumeWidget.popupOpen;
-            volumeWidget.QsWindow.window?.closeAllPopups();
-            volumeWidget.popupOpen = shouldOpen;
-            if (shouldOpen)
-                Audio.refresh();
+            volumeWidget.togglePopup();
         }
     }
 

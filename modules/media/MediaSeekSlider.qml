@@ -1,6 +1,5 @@
 import QtQuick
 import qs.components.ui as UI
-import QtQuick.Controls
 
 UI.Slider {
     id: root

@@ -1,2 +1,3 @@
 module qs.modules.battery
 BatteryCenter 1.0 BatteryCenter.qml
+PowerProfileSelector 1.0 PowerProfileSelector.qml

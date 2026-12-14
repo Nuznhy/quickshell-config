@@ -155,10 +155,14 @@ QtObject {
     function move(id, section, index) { commit(ConfigScripts.BarLayoutData.move(state, id, section, index)); }
 }
 ''')
+    # DropdownWidget's popup contract without its native window.
+    popup = ('; property var bar: null; property bool dropdownOpen: false; '
+             'function togglePopup() { const open = !dropdownOpen; bar.closeAllPopups(); dropdownOpen = open; } '
+             'Connections { target: root.bar; function onCloseAllPopups() { root.dropdownOpen = false; } }')
     for name, conditional in [('WorkspaceBar', 'implicitWidth: BarLayout.showWorkspaces ? 30 : 0'),
-                              ('Tray', 'implicitWidth: 30'),
-                              ('MediaWidget', 'implicitWidth: 30; visible: BarLayout.showMedia')]:
-        (target / f'modules/bar/widgets/{name}.qml').write_text('import QtQuick\nimport qs.config\nItem { implicitHeight: 42; ' + conditional + ' }\n')
+                              ('Tray', 'implicitWidth: 30; objectName: "tray"' + popup),
+                              ('MediaWidget', 'implicitWidth: 30; visible: BarLayout.showMedia; objectName: "media"' + popup)]:
+        (target / f'modules/bar/widgets/{name}.qml').write_text('import QtQuick\nimport qs.config\nItem { id: root; implicitHeight: 42; ' + conditional + ' }\n')
     for path in (root / 'tests/settings').glob('tst_*.qml'):
         shutil.copyfile(path, target / path.name)
     (target / 'test wallpaper.svg').write_text('''<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450">
@@ -258,6 +262,7 @@ import QtQuick.Window
 import Quickshell
 import Quickshell.Io
 import qs.config
+import qs.services.bar
 import qs.services.monitoring
 import qs.services.settings
 import qs.modules.settings
@@ -386,6 +391,13 @@ ShellRoot {
             return window.widgetSettings === "monitoring";
         }
         function monitoringPanels(): int { return SystemStats.panels; }
+        function barRouting(): string {
+            const calls = [];
+            const bar = (name, ids) => ({screen: {name: name}, togglePopup: id => { calls.push(name + ":" + id); return ids.includes(id); }});
+            BarPopups.bars = [bar("A", ["clipboard"]), bar("B", ["clipboard", "power"])];
+            const results = [BarPopups.toggle("clipboard", "B"), BarPopups.toggle("power", "A"), BarPopups.toggle("missing", "A")];
+            return JSON.stringify({results: results, calls: calls});
+        }
     }
 }
 ''')
@@ -420,6 +432,11 @@ ShellRoot {
             assert not status['reducedMotion']
             assert status['lockScreen'] == {'background': 'theme', 'color': '#191724', 'image': '',
                                             'asciiEnabled': False, 'asciiText': ''}
+            routing = json.loads(ipc('test', 'barRouting'))
+            assert routing == dict(results=[True, True, False],
+                                   calls=['B:clipboard', 'A:power', 'B:power', 'A:missing', 'B:missing']), routing
+            assert ipc('bar', 'toggle', 'clipboard') == 'true' and ipc('bar', 'toggle', 'missing') == 'false'
+            print('PASS: bar popup IPC asks the focused monitor first, then the other bars', flush=True)
             ipc('settings', 'open')
             assert json.loads(ipc('test', 'status'))['visible']
             ipc('settings', 'open')  # Reuses the same window.
@@ -456,7 +473,7 @@ ShellRoot {
                 time.sleep(.15)
             print('PASS: settings search destinations and responsive pages', flush=True)
             ipc('test', 'hideAll')
-            assert json.loads(ipc('test', 'status'))['disabled'] == 21
+            assert json.loads(ipc('test', 'status'))['disabled'] == 22
             ipc('settings', 'close')
             assert not json.loads(ipc('test', 'status'))['visible']
             assert ipc('test', 'monitoringPanels') == '0'

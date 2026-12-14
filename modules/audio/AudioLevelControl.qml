@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.components.ui as UI
-import QtQuick.Controls
 import QtQuick.Layouts
 import qs.config
 

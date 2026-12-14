@@ -1,3 +1,4 @@
 module qs.services.audio
 singleton Audio 1.0 Audio.qml
 singleton AudioNodes 1.0 AudioNodes.qml
+singleton Privacy 1.0 Privacy.qml

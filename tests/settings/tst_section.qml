@@ -47,6 +47,27 @@ Item {
             BarLayout.setEnabled("tray", true);
             tryCompare(section, "naturalLength", 30);
         }
+        function test_popup_routing() {
+            const tray = findChild(section, "tray");
+            const media = findChild(section, "media");
+            tray.bar = fakeBar;
+            media.bar = fakeBar;
+            verify(!section.togglePopup("missing"));
+            verify(!section.togglePopup("clock"));
+            verify(!section.togglePopup("workspaces"));
+            verify(section.togglePopup("tray"));
+            verify(tray.dropdownOpen);
+            verify(section.togglePopup("media"));
+            verify(media.dropdownOpen && !tray.dropdownOpen);
+            verify(section.togglePopup("media"));
+            verify(!media.dropdownOpen);
+            BarLayout.showMedia = false;
+            tryCompare(section, "naturalLength", 2 * 30 + 12);
+            verify(!section.togglePopup("media"));
+            BarLayout.setEnabled("tray", false);
+            tryCompare(section, "naturalLength", 30);
+            verify(!section.togglePopup("tray"));
+        }
         function test_overflow_scrolls_in_both_orientations() {
             section.width = 70;
             tryCompare(section, "overflowing", true);

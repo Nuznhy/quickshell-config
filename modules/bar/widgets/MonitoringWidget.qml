@@ -1,6 +1,5 @@
 import QtQuick
 import qs.components.ui as UI
-import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import qs.config

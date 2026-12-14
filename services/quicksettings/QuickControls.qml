@@ -12,6 +12,8 @@ Singleton {
     property string uptime: ""
     property bool available: false
     property bool nightEnabled: false
+    // Session only: restarting the shell must never leave idle inhibited.
+    property bool keepAwake: false
     property string errorMessage: ""
     property string settingsError: ""
     property bool ready: false

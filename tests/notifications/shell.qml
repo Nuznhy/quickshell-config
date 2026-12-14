@@ -113,6 +113,9 @@ ShellRoot {
             host.closeAllPopups();
             dropdown.dropdownOpen = true;
         }
+        function togglePopup(): void {
+            dropdown.togglePopup();
+        }
         function switchWorkspace(): void {
             host.closeAllPopups();
         }

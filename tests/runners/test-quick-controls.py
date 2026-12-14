@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix='qs-quick-controls-') as directory:
     prepare_component_dirs(base)
     for name in ['components', 'config', 'services', 'runtime', 'widgets']:
         (base/name).mkdir(parents=True, exist_ok=True, mode=0o700)
-    for name in ['QuickSettings.qml', 'NotificationButton.qml', 'AppearanceSlider.qml', 'SystemInfoPanel.qml', 'BatteryCenter.qml']:
+    for name in ['QuickSettings.qml', 'NotificationButton.qml', 'AppearanceSlider.qml', 'SystemInfoPanel.qml', 'BatteryCenter.qml', 'PowerProfileSelector.qml']:
         shutil.copyfile(component_path(root, name), component_path(base, name))
     shutil.copyfile(root/'tests/quick_controls/tst_panel.qml', base/'tst_panel.qml')
     shutil.copyfile(root/'tests/quick_controls/tst_system_info.qml', base/'tst_system_info.qml')
@@ -66,6 +66,7 @@ Item {
             property string settingsError: ""
             function setStrength(value) { strength = Math.round(value); }
             property bool nightEnabled: false
+            property bool keepAwake: false
             property bool available: true
             property bool busy: false
             function toggleNightShift() { nightEnabled = !nightEnabled; }''',
@@ -142,9 +143,12 @@ ShellRoot {
             if (Quickshell.env("QS_CONTROL_PHASE") === "restore") {
                 if (QuickControls.strength !== 90) { fail("saved strength"); return; }
                 if (QuickControls.temperature !== 2000) { fail("temperature mapping"); return; }
+                if (QuickControls.keepAwake) { fail("keep awake survived a restart"); return; }
                 console.log("CONTROLS_OK: persistence"); Qt.quit(); return;
             }
             if (phase === 0) {
+                if (QuickControls.keepAwake) { fail("keep awake default"); return; }
+                QuickControls.keepAwake = true;
                 QuickControls.available = true;
                 QuickControls.nightEnabled = true;
                 QuickControls.setStrength(10);
@@ -155,6 +159,7 @@ ShellRoot {
                 phase = 2;
             } else if (phase === 2 && ticks > 40 && !QuickControls.busy && !QuickControls.pendingAction) {
                 if (QuickControls.settingsError || QuickControls.errorMessage) { fail("service error"); return; }
+                if (!QuickControls.keepAwake) { fail("keep awake toggle"); return; }
                 console.log("CONTROLS_OK: queue drained"); Qt.quit();
             }
         }

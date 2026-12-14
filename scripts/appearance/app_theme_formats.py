@@ -254,7 +254,7 @@ label {{
 
 label {{
     monitor =
-    text = cmd[update:500] {command}
+    text = cmd[update:1000] {command}
     color = {colors['gold']}
     font_size = 14
     font_family = JetBrainsMono Nerd Font
@@ -278,34 +278,10 @@ label {{
 
 shape {{
     monitor =
-    size = 416, 80
-    color = {colors['surface']}
-    rounding = 12
-    position = {offset}, -104
-    halign = center
-    valign = center
-    zindex = 1
-}}
-
-label {{
-    monitor =
-    text = cmd[update:5000] {command} codex
-    color = {colors['iris']}
-    font_size = 12
-    font_family = JetBrainsMono Nerd Font
-    text_align = center
-    position = {offset}, -104
-    halign = center
-    valign = center
-    zindex = 2
-}}
-
-shape {{
-    monitor =
     size = 416, 112
     color = {colors['surface']}
     rounding = 12
-    position = {offset}, -216
+    position = {offset}, -120
     halign = center
     valign = center
     zindex = 1
@@ -318,7 +294,7 @@ label {{
     font_size = 12
     font_family = JetBrainsMono Nerd Font
     text_align = center
-    position = {offset}, -216
+    position = {offset}, -120
     halign = center
     valign = center
     zindex = 2

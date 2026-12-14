@@ -14,6 +14,7 @@ with tempfile.TemporaryDirectory(prefix='qs-audio-') as directory:
     for name in ['config', 'runtime']:
         (base / name).mkdir(mode=0o700)
     shutil.copyfile(ROOT / 'services/audio/Audio.qml', base / 'services/audio/Audio.qml')
+    shutil.copyfile(ROOT / 'services/audio/Privacy.qml', base / 'services/audio/Privacy.qml')
     shutil.copyfile(ROOT / 'services/audio/qmldir', base / 'services/audio/qmldir')
     shutil.copyfile(ROOT / 'tests/audio/AudioNodes.qml', base / 'services/audio/AudioNodes.qml')
     (base / 'config/qmldir').write_text('singleton Settings 1.0 Settings.qml\n')
@@ -74,6 +75,21 @@ ShellRoot {
         AudioNodes.apply({streams: {player: null}});
         check(Audio.streams.count === 0, "closed stream");
 
+        check(!Privacy.active && Privacy.summary === "", "nothing captures at rest");
+        AudioNodes.apply({links: [{source: "mic1", target: {"application.name": "Recorder"}}, {source: "mic2", target: {"application.name": "Recorder"}}]});
+        check(Privacy.active && Privacy.microphoneApps.join() === "Recorder" && Privacy.screenApps.length === 0, "microphone capture");
+        check(Privacy.summary === "Microphone in use by Recorder", "microphone summary");
+        AudioNodes.apply({links: [{source: "speaker1", target: {"application.name": "Visualiser"}},
+            {source: "mic1", target: {"application.name": "Quickshell Peak Detect", "stream.monitor": "true"}}]});
+        check(!Privacy.active, "output monitors and level meters are not captures");
+        AudioNodes.apply({videoSources: {camera: {properties: {"media.role": "Camera"}}, screencast: {}},
+            links: [{source: "camera", target: {"application.name": "Camera app"}}, {source: "screencast", target: {"application.process.binary": "obs"}},
+                {source: "mic1", target: {}}]});
+        check(Privacy.screenApps.join() === "obs" && Privacy.microphoneApps.join() === "an application", "screen capture");
+        check(Privacy.summary === "Microphone in use by an application; Screen captured by obs", "combined summary");
+        AudioNodes.apply({links: []});
+        check(!Privacy.active, "captures ended");
+
         Audio.selectOutput("missing");
         check(!Audio.switching, "unknown device");
         Audio.selectOutput("speaker2");
@@ -114,4 +130,4 @@ ShellRoot {
     assert 'AUDIO_OK' in output and 'AUDIO_FAILED' not in output, output
     for error in ['ReferenceError', 'TypeError', 'Binding loop', 'Unable to assign', 'no signal']:
         assert error not in output, output
-    print('PASS: audio levels, indicators, local writes, streams, device switch, outage and recovery')
+    print('PASS: audio levels, indicators, local writes, streams, capture detection, device switch, outage and recovery')

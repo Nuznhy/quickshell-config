@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.components.shared
 import qs.components.ui as UI
-import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import qs.config

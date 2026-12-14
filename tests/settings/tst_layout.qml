@@ -8,7 +8,7 @@ TestCase {
         const value = ConfigScripts.BarLayoutData.defaults();
         compare(value.sections.start, ["workspaces", "tray", "media"]);
         compare(value.sections.center, ["clock"]);
-        compare(value.sections.end.length, 17);
+        compare(value.sections.end.length, 18);
         compare(value.disabled, ["monitoring", "liquidctl", "battery"]);
     }
     function test_normalize_repairs_ids() {

@@ -1,6 +1,5 @@
 import QtQuick
 import qs.components.shared
-import qs.components.ui as UI
 import qs.config
 import qs.services.keyboard
 

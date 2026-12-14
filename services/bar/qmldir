@@ -1,0 +1,2 @@
+module qs.services.bar
+singleton BarPopups 1.0 BarPopups.qml

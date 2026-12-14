@@ -4,14 +4,9 @@ import base64
 import json
 import subprocess
 import html
-import os
-import sqlite3
 import sys
-import time
 import unicodedata
 from datetime import datetime
-from contextlib import closing
-from pathlib import Path
 
 
 def caps_status(devices):
@@ -84,63 +79,6 @@ def media_status():
     return media_label(players)
 
 
-def rollout_status(path, now):
-    # Bound work even when a conversation contains many megabytes of tool output.
-    with path.open('rb') as stream:
-        stream.seek(max(0, path.stat().st_size - 262144))
-        lines = stream.read().splitlines()
-    for line in reversed(lines):
-        try:
-            event = json.loads(line)
-            if event.get('type') != 'event_msg':
-                continue
-            kind = event['payload'].get('type')
-            state = {'task_complete': 'Completed', 'turn_aborted': 'Interrupted',
-                     'task_started': 'Working', 'item_completed': 'Active recently'}.get(kind)
-            if state is None:
-                continue
-            stamp = datetime.fromisoformat(event['timestamp'].replace('Z', '+00:00')).timestamp()
-            age = max(0, now - stamp)
-            if age > 86400:
-                return None
-            if state in ('Working', 'Active recently') and age > 120:
-                state = 'Awaiting update'
-            return stamp, state
-        except (ValueError, KeyError, TypeError, AttributeError):
-            continue
-    return None
-
-
-def codex_status(home=None, now=None):
-    home = Path(home or os.environ.get('CODEX_HOME', str(Path.home() / '.codex')))
-    now = time.time() if now is None else now
-    databases = sorted(home.glob('state_*.sqlite'),
-                       key=lambda p: int(p.stem.split('_')[-1]) if p.stem.split('_')[-1].isdigit() else -1)
-    if not databases:
-        return '<b>CODEX</b>\nNo local task data'
-    # Local compatibility adapter, not a stable public Codex API. Read-only and
-    # query only paths: prompts, replies, task titles and auth are never displayed.
-    with closing(sqlite3.connect(databases[-1].resolve().as_uri() + '?mode=ro', uri=True, timeout=0.2)) as db:
-        paths = db.execute('SELECT rollout_path FROM threads WHERE archived = 0 '
-                           'ORDER BY updated_at DESC LIMIT 16').fetchall()
-    states = []
-    for (path,) in paths:
-        try:
-            state = rollout_status(Path(path), now)
-            if state:
-                states.append(state)
-        except OSError:
-            continue
-    if not states:
-        return '<b>CODEX</b>\nNo recent task activity'
-    active = [s for s in states if s[1] in ('Working', 'Active recently')]
-    stamp, state = max(active or states)
-    age = max(0, int(now - stamp))
-    elapsed = 'just now' if age < 60 else (f'{age // 60}m ago' if age < 3600 else f'{age // 3600}h ago')
-    extra = f' · {len(active)} tasks' if len(active) > 1 else ''
-    return f'<b>CODEX</b>\n{state}{extra} · {elapsed}'
-
-
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'caps'
     if mode != 'caps':
@@ -152,12 +90,10 @@ def main():
                 print('<span>' + html.escape(art) + '</span>')
             elif mode == 'media':
                 print(media_status())
-            elif mode == 'codex':
-                print(codex_status())
             elif mode == 'date':
                 print(safe_text(datetime.now().strftime('%A, %d %B')))
         except (OSError, ValueError, TypeError, AttributeError, KeyError,
-                sqlite3.Error, subprocess.SubprocessError):
+                subprocess.SubprocessError):
             print('<b>' + mode.upper() + '</b>\nStatus unavailable')
         return
 

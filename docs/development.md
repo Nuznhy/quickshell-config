@@ -39,7 +39,9 @@ Keep runnable QML entry points at the repository root.
 
 To add a bar widget, create it in `modules/bar/widgets/` and register it in
 [BarLayoutData.js](../config/BarLayoutData.js). Follow the matching feature's
-service and test patterns.
+service and test patterns. A widget with a popup exposes `togglePopup()` on its
+root, as `DropdownWidget` does, so `bar toggle <id>` can
+[open it from the keyboard](configuration.md).
 
 ## Editor support
 
@@ -76,6 +78,8 @@ and reports each result. With no suite names it runs all isolated suites; choose
 `workspace-preview` explicitly for the live Hyprland smoke test. Use `--fail-fast`
 to stop on a failed suite and `--timeout SECONDS` to change the per-command limit.
 Individual feature runners and `bash scripts/check.sh` remain available.
+To run the checks before every push:
+`ln -s "$PWD/scripts/checks/pre-push" "$(git rev-parse --git-path hooks)/pre-push"`.
 
 The `display` suite covers mirroring, Desktop / TV actions, idle helper activity,
 event coalescing, and recovery. To measure helper launches in a twelve-second
@@ -95,14 +99,15 @@ can also run directly, for example:
 python3 -m unittest discover -s tests/battery -v
 ```
 
-Checks enforce imports, module exports, and QML syntax. Qt tests use
+Checks enforce imports, module exports, QML syntax, and that no QML import is
+unused. Qt tests use
 `qmltestrunner`; native tests may need local IPC sockets or a private D-Bus
 session. Tests use temporary state and mocked hardware. The workspace-preview
 smoke test runs in a live Hyprland session.
 
 Use [design_test_support.py](../tests/runners/design_test_support.py) to stage
 fixtures at production paths. Avoid copying services or controls into a flat
-test-only layout. Set `QMLFORMAT` or `QMLTESTRUNNER` if Qt tools live elsewhere.
+test-only layout. Set `QMLFORMAT`, `QMLLINT`, or `QMLTESTRUNNER` if Qt tools live elsewhere.
 
 Preview visuals with `quickshell --path gallery.qml`. Keep changes focused,
 update related documentation and exports, and include relevant test results

@@ -1,7 +1,6 @@
 import QtQuick
 import qs.components.shared
 import qs.components.ui as UI
-import QtQuick.Controls
 import QtQuick.Layouts
 import qs.config
 import qs.services.battery

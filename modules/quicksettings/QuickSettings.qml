@@ -1,9 +1,10 @@
 import QtQuick
 import qs.components.shared
 import qs.components.ui as UI
-import QtQuick.Controls
 import QtQuick.Layouts
 import qs.config
+import qs.modules.battery
+import qs.services.battery
 import qs.services.notifications
 import qs.services.quicksettings
 
@@ -14,10 +15,13 @@ UI.ColumnLayout {
     spacing: Design.space12
     onActiveChanged: {
         QuickControls.openPanels += active ? 1 : -1;
+        BatteryState.openPanels += active ? 1 : -1;
     }
     Component.onDestruction: {
-        if (active)
+        if (active) {
             QuickControls.openPanels--;
+            BatteryState.openPanels--;
+        }
     }
 
     UI.RowLayout {
@@ -56,9 +60,11 @@ UI.ColumnLayout {
         }
     }
 
-    UI.RowLayout {
+    UI.GridLayout {
         Layout.fillWidth: true
-        spacing: Design.space8
+        columns: 2
+        columnSpacing: Design.space8
+        rowSpacing: Design.space8
         QuickToggle {
             objectName: "night-shift-toggle"
             iconGlyph: "󰖔"
@@ -82,6 +88,18 @@ UI.ColumnLayout {
             checked: Notifications.doNotDisturb
             onClicked: Notifications.setDoNotDisturb(!Notifications.doNotDisturb)
         }
+        QuickToggle {
+            objectName: "keep-awake-toggle"
+            iconGlyph: QuickControls.keepAwake ? "󰅶" : "󰾪"
+            text: "Keep awake"
+            checked: QuickControls.keepAwake
+            onClicked: QuickControls.keepAwake = !QuickControls.keepAwake
+        }
+    }
+    PowerProfileSelector {
+        objectName: "power-profiles"
+        Layout.fillWidth: true
+        visible: BatteryState.powerProfiles.available
     }
     AppearanceSlider {
         objectName: "night-shift-strength"
@@ -99,7 +117,7 @@ UI.ColumnLayout {
     UI.Text {
         Layout.fillWidth: true
         visible: text.length > 0
-        text: [QuickControls.errorMessage, QuickControls.settingsError].filter(Boolean).join("\n")
+        text: [QuickControls.errorMessage, QuickControls.settingsError, BatteryState.actionKind === "profile" ? BatteryState.errorMessage : ""].filter(Boolean).join("\n")
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: Design.textSecondary

@@ -1,11 +1,10 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.config
 import qs.components.ui as UI
+import qs.services.quicksettings
 
 PanelWindow {
     id: barRoot
@@ -17,6 +16,17 @@ PanelWindow {
     onVisibleChanged: {
         if (!visible)
             closeAllPopups();
+    }
+    // Keyboard entry point: same effect as clicking the widget on this bar.
+    function togglePopup(id) {
+        return visible && (startSection.togglePopup(id) || centerSection.togglePopup(id) || endSection.togglePopup(id));
+    }
+
+    // Idle inhibition only counts while its surface is mapped, so every bar
+    // holds one: keep awake works as long as any bar is shown.
+    IdleInhibitor {
+        window: barRoot
+        enabled: QuickControls.keepAwake
     }
 
     Connections {

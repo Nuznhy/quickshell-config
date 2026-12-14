@@ -7,7 +7,6 @@ import Quickshell
 import qs.config
 import qs.services.settings
 import qs.components.ui as UI
-import qs.components.shared
 import qs.modules.settings as SettingsModules
 import qs.modules.appearance
 import qs.modules.bar

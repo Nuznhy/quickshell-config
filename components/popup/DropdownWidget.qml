@@ -3,7 +3,6 @@ import qs.components.shared
 import qs.components.ui as UI
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.config
 import qs.components.popup as PopupScripts
@@ -56,6 +55,14 @@ Item {
     onDropdownOpenChanged: {
         if (dropdownOpen)
             popupLoaded = true;
+    }
+    // Shared by the trigger click and the bar's keyboard entry point.
+    function togglePopup() {
+        const shouldOpen = !dropdownOpen;
+        barWindow.closeAllPopups();
+        dropdownOpen = shouldOpen;
+        if (shouldOpen)
+            root.opened();
     }
     function resizePopup() {
         if (!popup.visible || !popupSized || Design.reducedMotion) {
@@ -142,12 +149,7 @@ Item {
                 root.rightClicked();
                 return;
             }
-            var shouldOpen = !dropdownOpen;
-            barWindow.closeAllPopups();
-            dropdownOpen = shouldOpen;
-            if (shouldOpen) {
-                root.opened();
-            }
+            root.togglePopup();
         }
     }
 

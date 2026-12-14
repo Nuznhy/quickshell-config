@@ -119,7 +119,7 @@ UI.ColumnLayout {
         Layout.fillWidth: true
         UI.Text {
             Layout.fillWidth: true
-            text: "Clock, local Codex activity, and current media. Changes appear on the next lock."
+            text: "Clock and current media. Changes appear on the next lock."
             wrapMode: Text.WordWrap
             color: Design.textSecondary
             role: "body"

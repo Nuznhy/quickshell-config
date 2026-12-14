@@ -14,6 +14,10 @@ Singleton {
     readonly property var streams: all.filter(node => node.isSink && node.isStream)
     readonly property var defaultSink: Pipewire.defaultAudioSink
     readonly property var defaultSource: Pipewire.defaultAudioSource
+    // Cameras and screen casts; the streams consuming them are untyped.
+    readonly property var videoSources: Pipewire.nodes.values.filter(node => node.type === PwNodeType.VideoSource)
+    // Connections between two nodes, each with a source and a target node.
+    readonly property var links: Pipewire.linkGroups.values
 
     // A function, because test nodes cannot declare a property named id.
     function streamId(node) {
@@ -26,8 +30,8 @@ Singleton {
         Pipewire.preferredDefaultAudioSource = node;
     }
 
-    // Volume and mute are only live for tracked nodes.
+    // Volume, mute, and properties are only live for tracked nodes.
     PwObjectTracker {
-        objects: root.all
+        objects: root.all.concat(root.videoSources, root.links.filter(link => link.target && root.videoSources.includes(link.source)).map(link => link.target))
     }
 }

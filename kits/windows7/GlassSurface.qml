@@ -1,5 +1,4 @@
 import QtQuick
-import qs.config
 import qs.kits.windows7 as Aero
 
 Canvas {

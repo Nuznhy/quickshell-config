@@ -47,7 +47,8 @@
 
 Run `bash scripts/check.sh` and the affected feature tests from
 [Development](development.md#checks). The check command validates imports,
-exports, and QML syntax; it does not enforce all style conventions.
+exports, and QML syntax and rejects unused QML imports; it does not enforce
+all style conventions.
 
 To format a changed QML file:
 

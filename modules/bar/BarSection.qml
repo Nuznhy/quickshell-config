@@ -39,6 +39,17 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     onMovementStarted: barWindow.closeAllPopups()
+    // False unless the widget is enabled, shown, and has a popup to toggle.
+    function togglePopup(id) {
+        for (let i = 0; i < widgets.count; ++i) {
+            const slot = widgets.itemAt(i);
+            if (slot?.modelData === id && slot.occupied && typeof slot.widget.togglePopup === "function") {
+                slot.widget.togglePopup();
+                return true;
+            }
+        }
+        return false;
+    }
     function settleScroll() {
         if (Theme.verticalBar) {
             contentX = 0;
@@ -70,6 +81,7 @@ Flickable {
             readonly property real widgetWidth: loader.item ? Math.max(0, loader.item.Layout.preferredWidth >= 0 ? loader.item.Layout.preferredWidth : loader.item.implicitWidth) : 0
             readonly property real widgetHeight: !Theme.verticalBar ? Settings.barHeight : modelData === "clock" ? Settings.barHeight + 12 : loader.item ? Math.max(Settings.barHeight, loader.item.Layout.preferredHeight >= 0 ? loader.item.Layout.preferredHeight : loader.item.implicitHeight) : 0
             readonly property bool occupied: loader.item !== null && loader.item.visible && widgetWidth > 0
+            readonly property Item widget: loader.item
             x: Theme.verticalBar ? 0 : (root.positions.offsets[index] || 0)
             y: Theme.verticalBar ? (root.positions.offsets[index] || 0) : 0
             width: Theme.verticalBar ? root.width : occupied ? widgetWidth : 0

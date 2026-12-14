@@ -14,6 +14,7 @@ Memory 1.0 Memory.qml
 MonitoringWidget 1.0 MonitoringWidget.qml
 NotificationWidget 1.0 NotificationWidget.qml
 PowerWidget 1.0 PowerWidget.qml
+PrivacyWidget 1.0 PrivacyWidget.qml
 ThemeModeWidget 1.0 ThemeModeWidget.qml
 ThemeWidget 1.0 ThemeWidget.qml
 Tray 1.0 Tray.qml
